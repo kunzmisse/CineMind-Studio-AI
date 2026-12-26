@@ -68,10 +68,10 @@ export default function Home() {
 
   async function createProject() {
     if (idea.trim().length < 12) {
-      setNotice("Ajoute une idée un peu plus détaillée (12 caractères minimum) pour créer ton projet.");
+      setNotice("Ajoute une idée un peu plus détaillée (12 caractères minimum) pour créer ton film.");
       return;
     }
-    const cleanTitle = title.trim() || idea.trim().split(/[.!?\n]/)[0].slice(0, 48) || "Nouveau projet";
+    const cleanTitle = title.trim() || idea.trim().split(/[.!?\\n]/)[0].slice(0, 48) || "Nouveau projet";
     const project: Project = {
       id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()),
       title: cleanTitle, genre, duration, idea: idea.trim(),
@@ -79,24 +79,23 @@ export default function Home() {
       status: "Brouillon",
     };
     setIsSaving(true);
+    let savedProjectId = "";
     try {
-      const response = await fetch("/api/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: project.title, idea: project.idea, genre: project.genre, targetDuration: project.duration }),
-      });
+      const response = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: project.title, idea: project.idea, genre: project.genre, targetDuration: project.duration }) });
       const payload = await response.json() as { project?: Record<string, unknown>; error?: string };
       if (!response.ok || !payload.project) throw new Error(payload.error || "La sauvegarde a échoué.");
-      setProjects((current) => [mapProject(payload.project!), ...current]);
-      setShowCreator(false);
-      setActive("Mes projets");
-      setTitle(""); setIdea("");
-      setNotice("Projet enregistré. La génération vidéo automatique n’est pas encore activée : ton idée est sauvegardée comme brouillon.");
+      const saved = mapProject(payload.project);
+      savedProjectId = saved.id;
+      setProjects((current) => [saved, ...current]);
+      setShowCreator(false); setActive("Mes projets"); setTitle(""); setIdea("");
+      const generationResponse = await fetch("/api/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: savedProjectId, prompt: project.idea, duration: project.duration }) });
+      const generationPayload = await generationResponse.json() as { generation?: { id: string }; error?: string };
+      if (!generationResponse.ok || !generationPayload.generation) throw new Error(generationPayload.error || "Le moteur vidéo n’a pas pu démarrer.");
+      setNotice("Ton film est envoyé au moteur CineMind. La génération a démarré.");
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Impossible d’enregistrer ce projet.");
-    } finally {
-      setIsSaving(false);
-    }
+      const message = error instanceof Error ? error.message : "Impossible de lancer la création du film.";
+      setNotice(savedProjectId ? "Ton projet est bien sauvegardé. " + message : message);
+    } finally { setIsSaving(false); }
   }
 
   async function removeProject(id: string) {
@@ -179,7 +178,6 @@ export default function Home() {
         {active === "Mes projets" && <div className="page-content inner-page">
           <div className="page-heading"><div><span className="section-kicker">TON UNIVERS CRÉATIF</span><h1>Mes projets<span>.</span></h1><p>Retrouve tes idées et poursuis leur développement.</p></div><button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau projet</button></div>
           {notice && <p className="form-error" role="status">{notice}</p>}
-          {notice && <p className="form-error" role="status">{notice}</p>}
           <div className="library-toolbar"><label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un projet..." /></label><div className="filter-pills">{["Tous", "Brouillon", "Prêt à développer"].map((item) => <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div></div>
           <ProjectList projects={visibleProjects} onRemove={removeProject} onOpen={() => {}} emptyText="Aucun projet ne correspond à cette recherche." />
         </div>}
@@ -197,8 +195,8 @@ export default function Home() {
           <div className="form-field"><label htmlFor="project-idea">Décris ton idée <span>OBLIGATOIRE</span></label><textarea id="project-idea" value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="Imagine une histoire, un personnage, un monde… Décris librement ce que tu aimerais voir à l’écran." rows={5} maxLength={3000} /><small className="field-hint">{idea.length}/3000 caractères · Minimum 12 caractères</small></div>
           <div className="form-grid"><div className="form-field"><label htmlFor="project-genre">Genre cinématographique</label><select id="project-genre" value={genre} onChange={(e) => setGenre(e.target.value)}><option>Science-fiction</option><option>Fantastique</option><option>Aventure</option><option>Drame</option><option>Thriller</option><option>Comédie</option><option>Documentaire</option><option>Animation</option></select></div><div className="form-field"><label htmlFor="project-duration">Durée envisagée</label><select id="project-duration" value={duration} onChange={(e) => setDuration(e.target.value)}><option>Moins de 1 minute</option><option>1 à 3 minutes</option><option>3 à 5 minutes</option><option>5 à 10 minutes</option><option>Plus de 10 minutes</option></select></div></div>
           {notice && <p className="form-error" role="alert">{notice}</p>}
-          <div className="modal-foot"><span><Check size={14} /> {isSaving ? "Enregistrement en cours…" : "Sauvegarde du brief dans ton espace"}</span><button className="btn-gold" onClick={createProject} disabled={isSaving}>{isSaving ? "Enregistrement…" : "Enregistrer le projet"} <ArrowRight size={16} /></button></div>
-          <p className="modal-disclaimer">Important : ce formulaire enregistre le brief du film. Il ne génère pas encore de vidéo ; le moteur vidéo et ses serveurs de calcul restent à connecter.</p>
+          <div className="modal-foot"><span><Check size={14} /> {isSaving ? "Enregistrement en cours…" : "Création automatique du film"}</span><button className="btn-gold" onClick={createProject} disabled={isSaving}>{isSaving ? "Démarrage…" : "Créer le film"} <ArrowRight size={16} /></button></div>
+          <p className="modal-disclaimer">Le moteur vidéo distant doit être configuré côté serveur pour produire le film. Aucun faux rendu ne sera affiché si le moteur est indisponible.</p>
         </section>
       </div>}
     </div>

@@ -1,13 +1,12 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Clapperboard, Eye, EyeOff, LoaderCircle, Mail, LockKeyhole, ArrowRight, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const router = useRouter();
-  const search = useSearchParams();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +33,7 @@ export default function LoginPage() {
         if (!data.session) {
           setMessage("Compte créé. Vérifie ta boîte mail pour confirmer ton adresse avant de te connecter.");
         } else {
-          router.replace(search.get("next") || "/");
+          router.replace("/");
           router.refresh();
         }
       } else {

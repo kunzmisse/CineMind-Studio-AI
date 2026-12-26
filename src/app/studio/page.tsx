@@ -36,6 +36,7 @@ export default function Home() {
   const [filter, setFilter] = useState("Tous");
   const [loaded, setLoaded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [filmUrl, setFilmUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -62,6 +63,7 @@ export default function Home() {
 
   function openCreator() {
     setNotice("");
+    setFilmUrl(null);
     setActive("Créer un film");
     setShowCreator(true);
   }
@@ -89,9 +91,10 @@ export default function Home() {
       setProjects((current) => [saved, ...current]);
       setShowCreator(false); setActive("Mes projets"); setTitle(""); setIdea("");
       const generationResponse = await fetch("/api/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: savedProjectId, prompt: project.idea, duration: project.duration }) });
-      const generationPayload = await generationResponse.json() as { generation?: { id: string }; error?: string };
+      const generationPayload = await generationResponse.json() as { generation?: { id: string; status?: string }; videoUrl?: string | null; error?: string; message?: string };
       if (!generationResponse.ok || !generationPayload.generation) throw new Error(generationPayload.error || "Le moteur vidéo n’a pas pu démarrer.");
-      setNotice("Ton film est envoyé au moteur CineMind. La génération a démarré.");
+      if (generationPayload.videoUrl) setFilmUrl(generationPayload.videoUrl);
+      setNotice(generationPayload.message || "Ton premier film CineMind a été généré.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Impossible de lancer la création du film.";
       setNotice(savedProjectId ? "Ton projet est bien sauvegardé. " + message : message);
@@ -178,6 +181,7 @@ export default function Home() {
         {active === "Mes projets" && <div className="page-content inner-page">
           <div className="page-heading"><div><span className="section-kicker">TON UNIVERS CRÉATIF</span><h1>Mes projets<span>.</span></h1><p>Retrouve tes idées et poursuis leur développement.</p></div><button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau projet</button></div>
           {notice && <p className="form-error" role="status">{notice}</p>}
+          {filmUrl && <div className="generated-film"><video controls playsInline src={filmUrl} style={{ width: "100%", maxWidth: 760, borderRadius: 12, background: "#08090d" }} /><p><a href={filmUrl} target="_blank" rel="noreferrer">Ouvrir ou télécharger le film MP4</a></p></div>}
           <div className="library-toolbar"><label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un projet..." /></label><div className="filter-pills">{["Tous", "Brouillon", "Prêt à développer"].map((item) => <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div></div>
           <ProjectList projects={visibleProjects} onRemove={removeProject} onOpen={() => {}} emptyText="Aucun projet ne correspond à cette recherche." />
         </div>}
@@ -196,7 +200,7 @@ export default function Home() {
           <div className="form-grid"><div className="form-field"><label htmlFor="project-genre">Genre cinématographique</label><select id="project-genre" value={genre} onChange={(e) => setGenre(e.target.value)}><option>Science-fiction</option><option>Fantastique</option><option>Aventure</option><option>Drame</option><option>Thriller</option><option>Comédie</option><option>Documentaire</option><option>Animation</option></select></div><div className="form-field"><label htmlFor="project-duration">Durée envisagée</label><select id="project-duration" value={duration} onChange={(e) => setDuration(e.target.value)}><option>Moins de 1 minute</option><option>1 à 3 minutes</option><option>3 à 5 minutes</option><option>5 à 10 minutes</option><option>Plus de 10 minutes</option></select></div></div>
           {notice && <p className="form-error" role="alert">{notice}</p>}
           <div className="modal-foot"><span><Check size={14} /> {isSaving ? "Enregistrement en cours…" : "Création automatique du film"}</span><button className="btn-gold" onClick={createProject} disabled={isSaving}>{isSaving ? "Démarrage…" : "Créer le film"} <ArrowRight size={16} /></button></div>
-          <p className="modal-disclaimer">Le moteur vidéo distant doit être configuré côté serveur pour produire le film. Aucun faux rendu ne sera affiché si le moteur est indisponible.</p>
+          <p className="modal-disclaimer">Le moteur CPU crée un premier montage avec scènes illustrées et narration française. Les images cinématographiques générées par IA viendront dans une prochaine version.</p>
         </section>
       </div>}
     </div>

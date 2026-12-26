@@ -37,6 +37,20 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [filmUrl, setFilmUrl] = useState<string | null>(null);
+  const [characters, setCharacters] = useState<Array<Record<string, any>>>([]);
+  const [voices, setVoices] = useState<Array<Record<string, any>>>([]);
+  const [assets, setAssets] = useState<Array<Record<string, any>>>([]);
+  const [profile, setProfile] = useState<Record<string, any>>({});
+  const [credits, setCredits] = useState(0);
+  const [characterForm, setCharacterForm] = useState({ name: "", description: "", appearance: "", personality: "", projectId: "" });
+  const [voiceForm, setVoiceForm] = useState({ name: "", language: "fr", voiceKey: "fr" });
+  const [screenplayProjectId, setScreenplayProjectId] = useState("");
+  const [screenplay, setScreenplay] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [defaultTone, setDefaultTone] = useState("Aventure");
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [workspaceSuccess, setWorkspaceSuccess] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -55,7 +69,87 @@ export default function Home() {
     return () => { active = false; };
   }, []);
 
-  const visibleProjects = useMemo(() => projects.filter((project) => {
+  useEffect(() => {
+    let cancelled = false;
+    setWorkspaceError("");
+    setWorkspaceSuccess("");
+    const load = async () => {
+      try {
+        if (active === "Personnages") {
+          const [c, v] = await Promise.all([fetch("/api/characters", { cache: "no-store" }), fetch("/api/voice-profiles", { cache: "no-store" })]);
+          const [cj, vj] = await Promise.all([c.json(), v.json()]);
+          if (!c.ok) throw new Error(cj.error || "Chargement des personnages impossible.");
+          if (!v.ok) throw new Error(vj.error || "Chargement des voix impossible.");
+          if (!cancelled) { setCharacters(cj.characters || []); setVoices(vj.voices || []); }
+        } else if (active === "Studio vocal") {
+          const r = await fetch("/api/voice-profiles", { cache: "no-store" }); const j = await r.json();
+          if (!r.ok) throw new Error(j.error || "Chargement des voix impossible.");
+          if (!cancelled) setVoices(j.voices || []);
+        } else if (active === "Médiathèque") {
+          const r = await fetch("/api/assets", { cache: "no-store" }); const j = await r.json();
+          if (!r.ok) throw new Error(j.error || "Chargement des fichiers impossible.");
+          if (!cancelled) setAssets(j.assets || []);
+        } else if (active === "Paramètres") {
+          const [p, pref] = await Promise.all([fetch("/api/profile", { cache: "no-store" }), fetch("/api/preferences", { cache: "no-store" })]);
+          const [pj, prefj] = await Promise.all([p.json(), pref.json()]);
+          if (!p.ok) throw new Error(pj.error || "Chargement du profil impossible.");
+          if (!cancelled) { setProfile(pj.profile || {}); setDisplayName(pj.profile?.display_name || ""); setCredits(Number(pj.credits || 0)); setDefaultTone(prefj.preferences?.default_tone || "Aventure"); }
+        } else if (active === "Scénarios") {
+          if (!cancelled && !screenplayProjectId && projects.length) setScreenplayProjectId(projects[0].id);
+        }
+      } catch (e) { if (!cancelled) setWorkspaceError(e instanceof Error ? e.message : "Une erreur est survenue."); }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [active, projects, screenplayProjectId]);
+
+  useEffect(() => {
+    if (!screenplayProjectId) { setScreenplay(""); return; }
+    let cancelled = false;
+    fetch("/api/projects", { cache: "no-store" }).then(r => r.json()).then(j => {
+      const selected = (j.projects || []).find((p: Record<string, any>) => p.id === screenplayProjectId);
+      if (!cancelled) setScreenplay(selected?.screenplay || "");
+    }).catch(() => { if (!cancelled) setWorkspaceError("Impossible de charger le scénario."); });
+    return () => { cancelled = true; };
+  }, [screenplayProjectId]);
+
+  async function workspaceRequest(url: string, method: string, body?: Record<string, unknown>) {
+    setWorkspaceBusy(true); setWorkspaceError(""); setWorkspaceSuccess("");
+    try {
+      const response = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "L'opération a échoué.");
+      setWorkspaceSuccess("Enregistré.");
+      return payload;
+    } catch (e) { setWorkspaceError(e instanceof Error ? e.message : "Une erreur est survenue."); return null; }
+    finally { setWorkspaceBusy(false); }
+  }
+
+  async function addCharacter() {
+    if (!characterForm.projectId || !characterForm.name.trim()) { setWorkspaceError("Choisis un projet et donne un nom au personnage."); return; }
+    const result = await workspaceRequest("/api/characters", "POST", characterForm);
+    if (result?.character) { setCharacters(v => [result.character, ...v]); setCharacterForm(v => ({ ...v, name: "", description: "", appearance: "", personality: "" })); }
+  }
+  async function addVoice() {
+    if (!voiceForm.name.trim()) { setWorkspaceError("Donne un nom à ce profil vocal."); return; }
+    const result = await workspaceRequest("/api/voice-profiles", "POST", voiceForm);
+    if (result?.voice) { setVoices(v => [result.voice, ...v]); setVoiceForm({ name: "", language: "fr", voiceKey: "fr" }); }
+  }
+  async function saveScreenplay() {
+    if (!screenplayProjectId) { setWorkspaceError("Crée d'abord un projet."); return; }
+    const result = await workspaceRequest("/api/projects", "PATCH", { id: screenplayProjectId, screenplay });
+    if (result?.project) setWorkspaceSuccess("Scénario enregistré dans ton projet.");
+  }
+  async function saveAccount() {
+    const result = await workspaceRequest("/api/profile", "PATCH", { displayName });
+    if (result?.profile) setProfile(result.profile);
+    if (result) await workspaceRequest("/api/preferences", "PUT", { language: "fr", defaultTone });
+  }
+  async function deleteAsset(id: string) {
+    const result = await workspaceRequest("/api/assets?id=" + encodeURIComponent(id), "DELETE");
+    if (result?.ok) setAssets(v => v.filter(a => a.id !== id));
+  }
+\n  const visibleProjects = useMemo(() => projects.filter((project) => {
     const matchesQuery = (project.title + " " + project.genre + " " + project.idea).toLowerCase().includes(query.toLowerCase());
     const matchesFilter = filter === "Tous" || project.status === filter;
     return matchesQuery && matchesFilter;
@@ -206,8 +300,44 @@ export default function Home() {
         </div>}
 
         {active !== "Vue d’ensemble" && active !== "Mes projets" && <div className="page-content inner-page">
-          <div className="page-heading"><div><span className="section-kicker">ATELIER CINEMIND</span><h1>{active}<span>.</span></h1><p>Un espace dédié pour construire chaque élément de ton prochain univers.</p></div>{active === "Créer un film" && <button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau film</button>}</div>
-          <div className="coming-panel"><div className="coming-art"><div className="coming-ring"><WandSparkles size={31} /></div></div><span className="section-kicker">EN COURS DE CONSTRUCTION</span><h2>Chaque détail compte.</h2><p>Cet atelier sera relié à ton espace de projets et au moteur CineMind. Les outils seront activés avec leurs vraies fonctions, pas avec de simples boutons de décoration.</p>{active === "Paramètres" ? <div className="settings-note"><Activity size={16} /> Les réglages du compte et les connexions sécurisées seront disponibles après l’activation de Supabase.</div> : <button className="btn-outline" onClick={() => setActive("Vue d’ensemble")}>Retour à la vue d’ensemble <ArrowRight size={15} /></button>}</div>
+          <div className="page-heading"><div><span className="section-kicker">ATELIER CINEMIND</span><h1>{active}<span>.</span></h1><p>Des outils reliés à tes projets et à ton compte.</p></div>{active === "Créer un film" && <button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau film</button>}</div>
+          {workspaceError && <p className="form-error" role="alert">{workspaceError}</p>}
+          {workspaceSuccess && <p className="settings-note" role="status"><Check size={16} /> {workspaceSuccess}</p>}
+
+          {active === "Personnages" && <section className="workspace-panel">
+            <h2>Créer un personnage</h2><p>Associe chaque personnage à l’un de tes projets.</p>
+            <div className="form-grid"><div className="form-field"><label>Projet</label><select value={characterForm.projectId} onChange={e=>setCharacterForm(v=>({...v,projectId:e.target.value}))}><option value="">Choisir un projet</option>{projects.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></div><div className="form-field"><label>Nom du personnage</label><input value={characterForm.name} onChange={e=>setCharacterForm(v=>({...v,name:e.target.value}))} placeholder="Ex. : Lina"/></div></div>
+            <div className="form-field"><label>Description</label><textarea rows={2} value={characterForm.description} onChange={e=>setCharacterForm(v=>({...v,description:e.target.value}))} placeholder="Son rôle dans l’histoire…"/></div>
+            <div className="form-grid"><div className="form-field"><label>Apparence</label><textarea rows={3} value={characterForm.appearance} onChange={e=>setCharacterForm(v=>({...v,appearance:e.target.value}))} placeholder="Vêtements, accessoires, style visuel…"/></div><div className="form-field"><label>Personnalité</label><textarea rows={3} value={characterForm.personality} onChange={e=>setCharacterForm(v=>({...v,personality:e.target.value}))} placeholder="Caractère, motivations…"/></div></div>
+            <button className="btn-gold" disabled={workspaceBusy || !projects.length} onClick={addCharacter}><Plus size={16}/> Ajouter le personnage</button>
+            {!projects.length && <p className="field-hint">Crée un projet avant d’ajouter un personnage.</p>}
+            <div className="workspace-list">{characters.map(c=><article className="workspace-item" key={c.id}><div><b>{c.name}</b><p>{c.description || c.personality || "Personnage du projet"}</p><small>{projects.find(p=>p.id===c.project_id)?.title || "Projet"}</small></div><button className="btn-outline" onClick={async()=>{const r=await workspaceRequest("/api/characters?id="+encodeURIComponent(c.id),"DELETE");if(r?.ok)setCharacters(v=>v.filter(x=>x.id!==c.id));}}>Supprimer</button></article>)}{!characters.length && <p className="empty-state">Aucun personnage enregistré pour le moment.</p>}</div>
+          </section>}
+
+          {active === "Scénarios" && <section className="workspace-panel">
+            <h2>Éditeur de scénario</h2><p>Ton texte est enregistré directement dans le projet sélectionné.</p>
+            <div className="form-field"><label>Projet</label><select value={screenplayProjectId} onChange={e=>setScreenplayProjectId(e.target.value)}><option value="">Choisir un projet</option>{projects.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></div>
+            <div className="form-field"><label>Scénario · scènes · dialogues</label><textarea className="screenplay-editor" rows={18} maxLength={50000} value={screenplay} onChange={e=>setScreenplay(e.target.value)} placeholder={"SÉQUENCE 1 — EXT. LIEU — JOUR\n\nDécris l'action, l'ambiance et les dialogues…"} /></div>
+            <div className="modal-foot"><small>{screenplay.length}/50 000 caractères</small><button className="btn-gold" disabled={workspaceBusy || !screenplayProjectId} onClick={saveScreenplay}>Enregistrer le scénario <Check size={15}/></button></div>
+          </section>}
+
+          {active === "Studio vocal" && <section className="workspace-panel">
+            <h2>Profils de voix</h2><p>Enregistre des profils vocaux réutilisables. Le moteur actuel utilise une voix française locale de synthèse ; le choix de voix avancé sera branché à un moteur dédié.</p>
+            <div className="form-grid"><div className="form-field"><label>Nom du profil</label><input value={voiceForm.name} onChange={e=>setVoiceForm(v=>({...v,name:e.target.value}))} placeholder="Narrateur français"/></div><div className="form-field"><label>Langue</label><select value={voiceForm.language} onChange={e=>setVoiceForm(v=>({...v,language:e.target.value,voiceKey:e.target.value}))}><option value="fr">Français</option><option value="en">Anglais</option><option value="es">Espagnol</option><option value="de">Allemand</option></select></div></div>
+            <button className="btn-gold" disabled={workspaceBusy} onClick={addVoice}><Plus size={16}/> Enregistrer le profil</button>
+            <div className="workspace-list">{voices.map(v=><article className="workspace-item" key={v.id}><div><b>{v.name}</b><p>{String(v.language || "fr").toUpperCase()} · moteur local</p></div><button className="btn-outline" onClick={async()=>{const r=await workspaceRequest("/api/voice-profiles?id="+encodeURIComponent(v.id),"DELETE");if(r?.ok)setVoices(x=>x.filter(y=>y.id!==v.id));}}>Supprimer</button></article>)}{!voices.length && <p className="empty-state">Aucun profil vocal enregistré.</p>}</div>
+          </section>}
+
+          {active === "Médiathèque" && <section className="workspace-panel"><h2>Mes fichiers</h2><p>Bibliothèque privée des médias générés et importés dans ton espace CineMind.</p><div className="media-grid">{assets.map(a=><article className="media-card" key={a.id}>{a.url && String(a.mime_type || "").startsWith("video/") ? <video src={a.url} controls/> : a.url && String(a.mime_type || "").startsWith("image/") ? <img src={a.url} alt="Média du projet"/> : <div className="media-placeholder"><Film size={25}/></div>}<div><b>{a.kind || "Fichier"}</b><small>{a.mime_type || "Type inconnu"} · {Math.round(Number(a.size_bytes || 0)/1024)} Ko</small><button className="btn-outline" onClick={()=>deleteAsset(a.id)}>Supprimer</button></div></article>)}</div>{!assets.length && <p className="empty-state">Ta médiathèque est vide. Les vidéos terminées apparaîtront ici.</p>}</section>}
+
+          {active === "Paramètres" && <section className="workspace-panel"><h2>Mon compte</h2><p>Gère les informations de ton profil et les préférences de création.</p>
+            <div className="form-field"><label>Adresse e-mail</label><input value={String(profile.email || "")} readOnly placeholder="Adresse du compte"/></div>
+            <div className="form-field"><label>Nom affiché</label><input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Ton nom de créateur"/></div>
+            <div className="form-grid"><div className="form-field"><label>Ton préféré</label><select value={defaultTone} onChange={e=>setDefaultTone(e.target.value)}><option>Aventure</option><option>Épique</option><option>Poétique</option><option>Comique</option><option>Sombre</option><option>Documentaire</option></select></div><div className="form-field"><label>Crédits disponibles</label><input value={String(credits)} readOnly/></div></div>
+            <button className="btn-gold" disabled={workspaceBusy} onClick={saveAccount}>Enregistrer les paramètres <Check size={15}/></button>
+          </section>}
+
+          {active === "Créer un film" && <section className="workspace-panel"><h2>Création de film</h2><p>Le moteur actuel fabrique un montage MP4 de cartes de scènes illustrées et une narration synthétique. Il ne génère pas encore de séquences vidéo réalistes par IA.</p><button className="btn-gold" onClick={openCreator}><Sparkles size={16}/> Ouvrir le créateur de film</button></section>}
         </div>}
       </main>
 

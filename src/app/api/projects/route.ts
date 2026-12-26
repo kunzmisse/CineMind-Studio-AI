@@ -69,3 +69,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const supabase = await createClient();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+    const body = await request.json() as Record<string, unknown>;
+    const id = typeof body.id === "string" ? body.id : "";
+    if (!id) return NextResponse.json({ error: "Projet manquant." }, { status: 400 });
+    const updates: Record<string, string> = {};
+    if (typeof body.screenplay === "string") updates.screenplay = body.screenplay.slice(0, 50000);
+    if (typeof body.idea === "string") updates.idea = body.idea.slice(0, 12000);
+    if (typeof body.title === "string" && body.title.trim()) updates.title = body.title.trim().slice(0, 100);
+    if (!Object.keys(updates).length) return NextResponse.json({ error: "Aucune modification." }, { status: 400 });
+    const { data, error } = await supabase.from("projects").update(updates).eq("id", id).eq("owner_id", user.id).select("id,title,idea,genre,target_duration,status,screenplay,updated_at").single();
+    if (error) throw error;
+    return NextResponse.json({ project: data });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible d'enregistrer le projet.";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}

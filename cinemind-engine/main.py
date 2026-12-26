@@ -37,12 +37,7 @@ def wrap_text(text, font, max_width, draw):
 
 def make_card(title, scene, number, path):
     w, h = 1280, 720
-    img = Image.new("RGB", (w, h))
-    px = img.load()
-    for y in range(h):
-        for x in range(w):
-            t = (x / w + y / h) / 2
-            px[x, y] = (int(8 + 22*t), int(10 + 16*t), int(18 + 24*t))
+    img = Image.new("RGB", (w, h), (12, 14, 25))
     d = ImageDraw.Draw(img)
     try:
         big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
@@ -77,20 +72,20 @@ def render(req: RenderRequest, authorization: str | None = Header(default=None))
             audio = work / f"scene-{i:02d}.wav"
             clip = work / f"scene-{i:02d}.mp4"
             make_card(req.title, scene, i, image)
-            narration = re.sub(r"[^\\w\\s,.;:!?'-]", " ", scene, flags=re.UNICODE)[:MAX_CHARS]
+            narration = re.sub(r"[^\w\s,.;:!?'-]", " ", scene, flags=re.UNICODE)[:MAX_CHARS]
             subprocess.run(["espeak-ng", "-v", "fr", "-s", "145", "-w", str(audio), narration], check=True, timeout=30)
             subprocess.run([
                 "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-i", str(image),
                 "-i", str(audio), "-t", "5", "-vf", "format=yuv420p,scale=1280:720",
-                "-r", "24", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
-                "-b:a", "96k", "-shortest", str(clip)
+                "-r", "24", "-c:v", "libx264", "-preset", "ultrafast", "-af", "apad",
+                "-c:a", "aac", "-b:a", "96k", str(clip)
             ], check=True, timeout=90)
             clips.append(clip)
         concat = work / "concat.txt"
-        concat.write_text("".join(f"file '{p.as_posix()}'\\n" for p in clips), encoding="utf-8")
+        concat.write_text("".join(f"file '{p.as_posix()}'\n" for p in clips), encoding="utf-8")
         output = work / "cinemind-film.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat), "-c", "copy", str(output)], check=True, timeout=120)
-        return FileResponse(output, media_type="video/mp4", filename="cinemind-film.mp4", background=None)
+        return FileResponse(output, media_type="video/mp4", filename="cinemind-film.mp4")
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Le rendu CPU a dépassé le délai autorisé.")
     except subprocess.CalledProcessError:

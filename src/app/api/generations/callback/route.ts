@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const token = process.env.CINEMIND_VIDEO_WORKER_TOKEN;
+  const token = process.env.CINEMIND_WORKER_SECRET;
   if (!token || request.headers.get("authorization") !== `Bearer ${token}`) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }

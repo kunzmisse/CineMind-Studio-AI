@@ -22,6 +22,22 @@ export async function GET() {
   }
 }
 
+export async function DELETE(request: Request) {
+  try {
+    const supabase = await createClient();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+    const id = new URL(request.url).searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Identifiant manquant." }, { status: 400 });
+    const { error } = await supabase.from("projects").delete().eq("id", id).eq("owner_id", user.id);
+    if (error) throw error;
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de supprimer le projet.";
+    return NextResponse.json({ error: message }, { status: 503 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();

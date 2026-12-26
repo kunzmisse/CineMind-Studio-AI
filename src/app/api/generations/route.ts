@@ -47,7 +47,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Connecte-toi pour créer ton film." }, { status: 401 });
   }
 
-  const engineUrl = process.env.CINEMIND_ENGINE_URL?.replace(/\/$/, "");
+  const gpuEngineUrl = process.env.CINEMIND_GPU_ENGINE_URL?.replace(/\/$/, "");
+  const cpuEngineUrl = process.env.CINEMIND_ENGINE_URL?.replace(/\/$/, "");
+  const engineUrl = gpuEngineUrl || cpuEngineUrl;
   if (!engineUrl) {
     return NextResponse.json({ error: "Le moteur CineMind n'est pas encore configuré." }, { status: 503 });
   }
@@ -127,7 +129,7 @@ export async function GET(request: Request) {
 
     const admin = adminClient();
     const { data: generation, error } = await admin.from("generations")
-      .select("id,status,progress,error_message,provider_job_id,project_id,owner_id")
+      .select("id,status,progress,error_message,provider_job_id,project_id,owner_id,provider")
       .eq("id", id).eq("owner_id", user.id).single();
 
     if (error || !generation) return NextResponse.json({ error: "Génération introuvable." }, { status: 404 });
@@ -187,13 +189,13 @@ export async function GET(request: Request) {
       project_id: generation.project_id, owner_id: user.id, generation_id: id,
       kind: "video", bucket: "cinemind-assets", object_path: objectPath,
       mime_type: "video/mp4", size_bytes: video.byteLength,
-      metadata: { renderer: "CineMind CPU Engine", mode: "background" },
+      metadata: { renderer: generation.provider === "cinemind-wan-gpu" ? "Wan2.2-TI2V-5B GPU" : "CineMind CPU Engine", mode: "background" },
     });
     if (assetError && !String(assetError.message).toLowerCase().includes("duplicate")) throw assetError;
 
     await admin.from("generations").update({
       status: "completed", progress: 100,
-      usage: { renderer: "cpu", size_bytes: video.byteLength, mode: "background" },
+      usage: { renderer: generation.provider === "cinemind-wan-gpu" ? "gpu" : "cpu", model: generation.provider === "cinemind-wan-gpu" ? "wan2.2-ti2v-5b" : "storyboard-voice-ffmpeg-v2", size_bytes: video.byteLength, mode: "background" },
     }).eq("id", id);
     await admin.from("projects").update({ status: "completed" }).eq("id", generation.project_id);
 

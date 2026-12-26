@@ -91,10 +91,29 @@ export default function Home() {
       setProjects((current) => [saved, ...current]);
       setShowCreator(false); setActive("Mes projets"); setTitle(""); setIdea("");
       const generationResponse = await fetch("/api/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: savedProjectId, prompt: project.idea, duration: project.duration }) });
-      const generationPayload = await generationResponse.json() as { generation?: { id: string; status?: string }; videoUrl?: string | null; error?: string; message?: string };
+      const generationPayload = await generationResponse.json() as { generation?: { id: string; status?: string; progress?: number }; videoUrl?: string | null; error?: string; message?: string };
       if (!generationResponse.ok || !generationPayload.generation) throw new Error(generationPayload.error || "Le moteur vidéo n’a pas pu démarrer.");
-      if (generationPayload.videoUrl) setFilmUrl(generationPayload.videoUrl);
-      setNotice(generationPayload.message || "Ton premier film CineMind a été généré.");
+
+      const generationId = generationPayload.generation.id;
+      setNotice("Génération lancée. Le moteur prépare les scènes et la narration…");
+      let completed = false;
+      for (let attempt = 0; attempt < 300; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000));
+        const statusResponse = await fetch("/api/generations?id=" + encodeURIComponent(generationId), { cache: "no-store" });
+        const statusPayload = await statusResponse.json() as { generation?: { status?: string; progress?: number }; videoUrl?: string; error?: string };
+        if (!statusResponse.ok) throw new Error(statusPayload.error || "Impossible de suivre la génération.");
+        if (statusPayload.generation?.status === "failed") throw new Error(statusPayload.error || "Le rendu vidéo a échoué.");
+        if (statusPayload.generation?.status === "completed" && statusPayload.videoUrl) {
+          setFilmUrl(statusPayload.videoUrl);
+          setProjects((current) => current.map((item) => item.id === savedProjectId ? { ...item, status: "Prêt à développer" } : item));
+          setNotice("Ton montage vidéo est prêt. Tu peux le regarder ci-dessous.");
+          completed = true;
+          break;
+        }
+        const progress = Math.max(1, Math.min(99, Number(statusPayload.generation?.progress) || 1));
+        setNotice("Création du film en cours : " + progress + "% · Garde cette page ouverte.");
+      }
+      if (!completed) throw new Error("Le rendu prend plus de temps que prévu. Ton projet est conservé ; réessaie de consulter son état un peu plus tard.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Impossible de lancer la création du film.";
       setNotice(savedProjectId ? "Ton projet est bien sauvegardé. " + message : message);

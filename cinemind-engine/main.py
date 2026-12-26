@@ -106,7 +106,7 @@ def render_job(job_id: str, title: str, scenes: list[str]):
                     "-i", str(image), "-i", str(audio),
                     "-vf", "format=yuv420p,scale=1280:720",
                     "-r", "24", "-c:v", "libx264", "-preset", "ultrafast",
-                    "-af", "apad", "-c:a", "aac", "-b:a", "96k", "-shortest", str(clip),
+                    "-c:a", "aac", "-b:a", "96k", "-shortest", str(clip),
                 ],
                 check=True, timeout=240,
             )

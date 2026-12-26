@@ -90,9 +90,12 @@ export default function Home() {
       setProjects((current) => [mapProject(payload.project!), ...current]);
       setShowCreator(false);
       setActive("Mes projets");
-      setTitle(""); setIdea(""); setNotice("");
+      setTitle(""); setIdea("");
+      setNotice("Projet enregistré. La génération vidéo automatique n’est pas encore activée : ton idée est sauvegardée comme brouillon.");
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Impossible d'enregistrer ce projet.");
+      setNotice(error instanceof Error ? error.message : "Impossible d’enregistrer ce projet.");
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -175,6 +178,7 @@ export default function Home() {
 
         {active === "Mes projets" && <div className="page-content inner-page">
           <div className="page-heading"><div><span className="section-kicker">TON UNIVERS CRÉATIF</span><h1>Mes projets<span>.</span></h1><p>Retrouve tes idées et poursuis leur développement.</p></div><button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau projet</button></div>
+          {notice && <p className="form-error" role="status">{notice}</p>}
           {notice && <p className="form-error" role="status">{notice}</p>}
           <div className="library-toolbar"><label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un projet..." /></label><div className="filter-pills">{["Tous", "Brouillon", "Prêt à développer"].map((item) => <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div></div>
           <ProjectList projects={visibleProjects} onRemove={removeProject} onOpen={() => {}} emptyText="Aucun projet ne correspond à cette recherche." />

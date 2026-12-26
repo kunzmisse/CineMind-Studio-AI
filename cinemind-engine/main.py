@@ -1,4 +1,4 @@
-import os, re, secrets, subprocess, tempfile
+import os, re, subprocess, tempfile, json, urllib.request, urllib.error
 from pathlib import Path
 from typing import List
 from fastapi import FastAPI, Header, HTTPException
@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from PIL import Image, ImageDraw, ImageFont
 
-app = FastAPI(title="CineMind CPU Engine", version="0.1.0")
+app = FastAPI(title="CineMind CPU Engine", version="0.1.1")
 MAX_SCENES = 8
 MAX_CHARS = 700
 
@@ -14,13 +14,26 @@ class RenderRequest(BaseModel):
     title: str = Field(default="Mon film", max_length=100)
     scenes: List[str] = Field(min_length=1, max_length=MAX_SCENES)
 
-def require_token(authorization: str | None):
-    expected = os.getenv("CINEMIND_ENGINE_TOKEN", "")
-    if not expected:
-        raise HTTPException(status_code=503, detail="Moteur non configuré.")
-    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
-    if not secrets.compare_digest(supplied, expected):
-        raise HTTPException(status_code=401, detail="Non autorisé.")
+def require_user(authorization: str | None):
+    token = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+    if not token or not supabase_url or not publishable_key:
+        raise HTTPException(status_code=503, detail="Authentification du moteur non configurée.")
+    req = urllib.request.Request(
+        supabase_url + "/auth/v1/user",
+        headers={"apikey": publishable_key, "Authorization": "Bearer " + token}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as response:
+            user = json.loads(response.read().decode("utf-8"))
+            if not user.get("id"):
+                raise HTTPException(status_code=401, detail="Session invalide.")
+            return user["id"]
+    except urllib.error.HTTPError:
+        raise HTTPException(status_code=401, detail="Session invalide ou expirée.")
+    except urllib.error.URLError:
+        raise HTTPException(status_code=503, detail="Service d'authentification temporairement indisponible.")
 
 def wrap_text(text, font, max_width, draw):
     words = text.split()
@@ -61,7 +74,7 @@ def health():
 
 @app.post("/v1/render")
 def render(req: RenderRequest, authorization: str | None = Header(default=None)):
-    require_token(authorization)
+    require_user(authorization)
     if any(not s.strip() or len(s) > MAX_CHARS for s in req.scenes):
         raise HTTPException(status_code=400, detail="Chaque scène doit contenir entre 1 et 700 caractères.")
     work = Path(tempfile.mkdtemp(prefix="cinemind-"))

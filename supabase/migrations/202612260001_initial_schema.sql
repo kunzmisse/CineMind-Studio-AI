@@ -156,6 +156,15 @@ create policy "credit_balances_select_own" on public.credit_balances for select 
 drop policy if exists "credit_transactions_select_own" on public.credit_transactions;
 create policy "credit_transactions_select_own" on public.credit_transactions for select to authenticated using ((select auth.uid()) = user_id);
 
+
+
+-- Explicit Data API grants: RLS remains the row-level security boundary.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.profiles, public.projects to authenticated;
+grant select, insert on public.generations, public.assets to authenticated;
+grant select on public.credit_balances, public.credit_transactions to authenticated;
+grant all on public.profiles, public.projects, public.generations, public.assets, public.credit_balances, public.credit_transactions to service_role;
+
 -- Private bucket. Object names must start with the authenticated user's UUID.
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('cinemind-assets', 'cinemind-assets', false, 1073741824)

@@ -93,7 +93,7 @@ export default function Home() {
           const [p, pref] = await Promise.all([fetch("/api/profile", { cache: "no-store" }), fetch("/api/preferences", { cache: "no-store" })]);
           const [pj, prefj] = await Promise.all([p.json(), pref.json()]);
           if (!p.ok) throw new Error(pj.error || "Chargement du profil impossible.");
-          if (!cancelled) { setProfile(pj.profile || {}); setDisplayName(pj.profile?.display_name || ""); setCredits(Number(pj.credits || 0)); setDefaultTone(prefj.preferences?.default_tone || "Aventure"); }
+          if (!cancelled) { setProfile({ ...(pj.profile || {}), email: pj.email || "" }); setDisplayName(pj.profile?.display_name || ""); setCredits(Number(pj.credits || 0)); setDefaultTone(prefj.preferences?.default_tone || "Aventure"); }
         } else if (active === "Scénarios") {
           if (!cancelled && !screenplayProjectId && projects.length) setScreenplayProjectId(projects[0].id);
         }

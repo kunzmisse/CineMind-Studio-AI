@@ -40,7 +40,7 @@ export default function LoginPage() {
       } else {
         const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
         if (authError) throw authError;
-        router.replace("/");
+        router.replace("/studio");
         router.refresh();
       }
     } catch (caught) {

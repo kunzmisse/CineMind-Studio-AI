@@ -149,7 +149,8 @@ export default function Home() {
     const result = await workspaceRequest("/api/assets?id=" + encodeURIComponent(id), "DELETE");
     if (result?.ok) setAssets(v => v.filter(a => a.id !== id));
   }
-\n  const visibleProjects = useMemo(() => projects.filter((project) => {
+
+  const visibleProjects = useMemo(() => projects.filter((project) => {
     const matchesQuery = (project.title + " " + project.genre + " " + project.idea).toLowerCase().includes(query.toLowerCase());
     const matchesFilter = filter === "Tous" || project.status === filter;
     return matchesQuery && matchesFilter;

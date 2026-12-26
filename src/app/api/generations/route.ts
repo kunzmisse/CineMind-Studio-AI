@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 30;
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,6 +31,12 @@ function buildScenes(prompt: string) {
   return scenes.slice(0, 8).map((scene) => scene.slice(0, 700));
 }
 
+async function signedVideoUrl(admin: ReturnType<typeof adminClient>, objectPath: string) {
+  const { data, error } = await admin.storage.from("cinemind-assets").createSignedUrl(objectPath, 60 * 60);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const [{ data: { user }, error: authError }, { data: { session } }] = await Promise.all([
@@ -43,7 +49,7 @@ export async function POST(request: Request) {
 
   const engineUrl = process.env.CINEMIND_ENGINE_URL?.replace(/\/$/, "");
   if (!engineUrl) {
-    return NextResponse.json({ error: "Le moteur CPU CineMind n'est pas encore configuré." }, { status: 503 });
+    return NextResponse.json({ error: "Le moteur CineMind n'est pas encore configuré." }, { status: 503 });
   }
 
   let body: { projectId?: string; prompt?: string };
@@ -68,9 +74,9 @@ export async function POST(request: Request) {
   const scenes = buildScenes(prompt);
 
   const { data: generation, error: insertError } = await admin.from("generations").insert({
-    project_id: project.id, owner_id: user.id, kind: "video", status: "processing",
-    prompt, provider: "cinemind-cpu", model: "storyboard-voice-ffmpeg-v1",
-    progress: 10, usage: { scene_count: scenes.length, renderer: "cpu" },
+    project_id: project.id, owner_id: user.id, kind: "video", status: "queued",
+    prompt, provider: "cinemind-cpu", model: "storyboard-voice-ffmpeg-v2",
+    progress: 0, usage: { scene_count: scenes.length, renderer: "cpu", mode: "background" },
   }).select("id").single();
 
   if (insertError || !generation) {
@@ -78,52 +84,28 @@ export async function POST(request: Request) {
   }
 
   try {
-    const engineResponse = await fetch(engineUrl + "/v1/render", {
+    const engineResponse = await fetch(engineUrl + "/v1/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
       body: JSON.stringify({ title: project.title, scenes }),
       cache: "no-store",
-      signal: AbortSignal.timeout(52000),
+      signal: AbortSignal.timeout(10000),
     });
-    if (!engineResponse.ok) {
-      const detail = await engineResponse.text();
-      throw new Error(detail.slice(0, 400) || "Le moteur CPU a refusé la génération.");
+    const engineJob = await engineResponse.json() as { job_id?: string; status?: string; detail?: string };
+    if (!engineResponse.ok || !engineJob.job_id) {
+      throw new Error(engineJob.detail || "Le moteur CineMind n'a pas pu démarrer.");
     }
-
-    const video = new Uint8Array(await engineResponse.arrayBuffer());
-    if (video.byteLength < 1000) throw new Error("Le moteur a renvoyé un fichier vidéo invalide.");
-
-    const objectPath = user.id + "/" + project.id + "/" + generation.id + ".mp4";
-    const { error: uploadError } = await admin.storage.from("cinemind-assets")
-      .upload(objectPath, video, { contentType: "video/mp4", upsert: false });
-    if (uploadError) throw uploadError;
-
-    const { error: assetError } = await admin.from("assets").insert({
-      project_id: project.id, owner_id: user.id, generation_id: generation.id,
-      kind: "video", bucket: "cinemind-assets", object_path: objectPath,
-      mime_type: "video/mp4", size_bytes: video.byteLength,
-      metadata: { renderer: "CineMind CPU Engine", scenes: scenes.length },
-    });
-    if (assetError) throw assetError;
-
     await admin.from("generations").update({
-      status: "completed", progress: 100,
-      usage: { scene_count: scenes.length, renderer: "cpu", size_bytes: video.byteLength },
+      status: "processing", provider_job_id: engineJob.job_id, progress: 1,
     }).eq("id", generation.id);
-    await admin.from("projects").update({ status: "completed" }).eq("id", project.id);
-
-    const { data: signed } = await admin.storage.from("cinemind-assets")
-      .createSignedUrl(objectPath, 60 * 60);
-
     return NextResponse.json({
-      generation: { id: generation.id, status: "completed" },
-      videoUrl: signed?.signedUrl ?? null,
-      message: "Ton premier film CineMind a été généré.",
-    }, { status: 201 });
+      generation: { id: generation.id, status: "processing", progress: 1 },
+      message: "Ton film est en cours de création. Tu peux suivre sa progression ici.",
+    }, { status: 202 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "La génération a échoué.";
+    const message = error instanceof Error ? error.message : "Impossible de démarrer le rendu.";
     await admin.from("generations").update({
-      status: "failed", error_code: "cpu_render_failed", error_message: message.slice(0, 500),
+      status: "failed", error_code: "cpu_job_start_failed", error_message: message.slice(0, 500),
     }).eq("id", generation.id);
     return NextResponse.json({ error: message }, { status: 502 });
   }
@@ -132,16 +114,93 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+    const [{ data: { user }, error: authError }, { data: { session } }] = await Promise.all([
+      supabase.auth.getUser(),
+      supabase.auth.getSession(),
+    ]);
+    if (authError || !user || !session?.access_token) {
+      return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+    }
+
     const id = new URL(request.url).searchParams.get("id");
     if (!id) return NextResponse.json({ error: "Identifiant manquant." }, { status: 400 });
-    const { data, error } = await supabase.from("generations")
-      .select("id,status,progress,error_message,created_at,updated_at")
+
+    const admin = adminClient();
+    const { data: generation, error } = await admin.from("generations")
+      .select("id,status,progress,error_message,provider_job_id,project_id,owner_id")
       .eq("id", id).eq("owner_id", user.id).single();
-    if (error || !data) return NextResponse.json({ error: "Génération introuvable." }, { status: 404 });
-    return NextResponse.json({ generation: data });
-  } catch {
-    return NextResponse.json({ error: "Impossible de consulter la génération." }, { status: 500 });
+
+    if (error || !generation) return NextResponse.json({ error: "Génération introuvable." }, { status: 404 });
+
+    const { data: existingAsset } = await admin.from("assets")
+      .select("object_path").eq("generation_id", id).maybeSingle();
+    if (existingAsset?.object_path) {
+      const videoUrl = await signedVideoUrl(admin, existingAsset.object_path);
+      return NextResponse.json({ generation: { id, status: "completed", progress: 100 }, videoUrl });
+    }
+
+    if (!generation.provider_job_id) {
+      return NextResponse.json({ generation: { id, status: generation.status, progress: generation.progress }, error: generation.error_message });
+    }
+
+    const engineUrl = process.env.CINEMIND_ENGINE_URL?.replace(/\/$/, "");
+    if (!engineUrl) return NextResponse.json({ error: "Moteur CineMind non configuré." }, { status: 503 });
+
+    const statusResponse = await fetch(engineUrl + "/v1/jobs/" + encodeURIComponent(generation.provider_job_id), {
+      headers: { Authorization: "Bearer " + session.access_token },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    const job = await statusResponse.json() as { status?: string; progress?: number; error?: string; detail?: string };
+    if (!statusResponse.ok) throw new Error(job.detail || "Impossible de consulter le moteur de rendu.");
+
+    if (job.status === "failed") {
+      const message = job.error || "Le rendu vidéo a échoué.";
+      await admin.from("generations").update({
+        status: "failed", error_code: "cpu_render_failed", error_message: message.slice(0, 500),
+      }).eq("id", id);
+      return NextResponse.json({ generation: { id, status: "failed", progress: 0 }, error: message });
+    }
+
+    if (job.status !== "completed") {
+      const progress = Math.max(1, Math.min(95, Number(job.progress) || 1));
+      await admin.from("generations").update({ status: "processing", progress }).eq("id", id);
+      return NextResponse.json({ generation: { id, status: "processing", progress } });
+    }
+
+    const videoResponse = await fetch(engineUrl + "/v1/jobs/" + encodeURIComponent(generation.provider_job_id) + "/video", {
+      headers: { Authorization: "Bearer " + session.access_token },
+      cache: "no-store",
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!videoResponse.ok) throw new Error("Le moteur a terminé, mais la vidéo n'a pas pu être récupérée.");
+
+    const video = new Uint8Array(await videoResponse.arrayBuffer());
+    if (video.byteLength < 1000) throw new Error("Le moteur a renvoyé un fichier vidéo invalide.");
+
+    const objectPath = user.id + "/" + generation.project_id + "/" + id + ".mp4";
+    const { error: uploadError } = await admin.storage.from("cinemind-assets")
+      .upload(objectPath, video, { contentType: "video/mp4", upsert: true });
+    if (uploadError) throw uploadError;
+
+    const { error: assetError } = await admin.from("assets").insert({
+      project_id: generation.project_id, owner_id: user.id, generation_id: id,
+      kind: "video", bucket: "cinemind-assets", object_path: objectPath,
+      mime_type: "video/mp4", size_bytes: video.byteLength,
+      metadata: { renderer: "CineMind CPU Engine", mode: "background" },
+    });
+    if (assetError && !String(assetError.message).toLowerCase().includes("duplicate")) throw assetError;
+
+    await admin.from("generations").update({
+      status: "completed", progress: 100,
+      usage: { renderer: "cpu", size_bytes: video.byteLength, mode: "background" },
+    }).eq("id", id);
+    await admin.from("projects").update({ status: "completed" }).eq("id", generation.project_id);
+
+    const videoUrl = await signedVideoUrl(admin, objectPath);
+    return NextResponse.json({ generation: { id, status: "completed", progress: 100 }, videoUrl });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de consulter la génération.";
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }

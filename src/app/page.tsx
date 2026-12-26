@@ -9,11 +9,7 @@ import {
 } from "lucide-react";
 
 type Project = { id: string; title: string; genre: string; duration: string; idea: string; updatedAt: string; status: "Brouillon" | "Prêt à développer" };
-const STORAGE_KEY = "cinemind-projects-v1";
-const initialProjects: Project[] = [
-  { id: "sample-1", title: "Les archives du silence", genre: "Science-fiction", duration: "5 à 10 min", idea: "Une archiviste découvre des souvenirs qui n'appartiennent à personne.", updatedAt: "Exemple de projet", status: "Brouillon" },
-  { id: "sample-2", title: "Là où la lumière tombe", genre: "Drame", duration: "1 à 3 min", idea: "Un photographe retourne dans son village natal.", updatedAt: "Exemple de projet", status: "Brouillon" },
-];
+
 const navigation = [
   { section: "ESPACE DE TRAVAIL", items: [{ label: "Vue d’ensemble", icon: LayoutDashboard }, { label: "Mes projets", icon: FolderOpen }] },
   { section: "ATELIER CRÉATIF", items: [{ label: "Créer un film", icon: Clapperboard }, { label: "Scénarios", icon: BookOpen }, { label: "Personnages", icon: Layers3 }, { label: "Studio vocal", icon: Headphones }, { label: "Médiathèque", icon: Library }] },
@@ -41,16 +37,21 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      setProjects(saved ? JSON.parse(saved) as Project[] : initialProjects);
-    } catch { setProjects(initialProjects); }
-    setLoaded(true);
+    let active = true;
+    fetch("/api/projects", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Impossible de charger tes projets pour le moment.");
+        return response.json();
+      })
+      .then((payload: { projects: Array<Record<string, unknown>> }) => {
+        if (active) setProjects(payload.projects.map(mapProject));
+      })
+      .catch(() => {
+        if (active) setNotice("La connexion à ton espace projets sera disponible dès que Supabase sera configuré.");
+      })
+      .finally(() => { if (active) setLoaded(true); });
+    return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    if (loaded) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-  }, [projects, loaded]);
 
   const visibleProjects = useMemo(() => projects.filter((project) => {
     const matchesQuery = (project.title + " " + project.genre + " " + project.idea).toLowerCase().includes(query.toLowerCase());
@@ -64,7 +65,7 @@ export default function Home() {
     setShowCreator(true);
   }
 
-  function createProject() {
+  async function createProject() {
     if (idea.trim().length < 12) {
       setNotice("Ajoute une idée un peu plus détaillée (12 caractères minimum) pour créer ton projet.");
       return;
@@ -76,14 +77,31 @@ export default function Home() {
       updatedAt: new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date()),
       status: "Brouillon",
     };
-    setProjects((current) => [project, ...current]);
-    setShowCreator(false);
-    setActive("Mes projets");
-    setTitle(""); setIdea(""); setNotice("");
+    try {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: project.title, idea: project.idea, genre: project.genre, targetDuration: project.duration }),
+      });
+      const payload = await response.json() as { project?: Record<string, unknown>; error?: string };
+      if (!response.ok || !payload.project) throw new Error(payload.error || "La sauvegarde a échoué.");
+      setProjects((current) => [mapProject(payload.project!), ...current]);
+      setShowCreator(false);
+      setActive("Mes projets");
+      setTitle(""); setIdea(""); setNotice("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Impossible d'enregistrer ce projet.");
+    }
   }
 
-  function removeProject(id: string) {
-    setProjects((current) => current.filter((project) => project.id !== id));
+  async function removeProject(id: string) {
+    try {
+      const response = await fetch("/api/projects?id=" + encodeURIComponent(id), { method: "DELETE" });
+      if (!response.ok) throw new Error("La suppression du projet a échoué.");
+      setProjects((current) => current.filter((project) => project.id !== id));
+    } catch {
+      setNotice("Impossible de supprimer ce projet. Réessaie dans un instant.");
+    }
   }
 
   return (
@@ -178,6 +196,19 @@ export default function Home() {
       </div>}
     </div>
   );
+}
+
+function mapProject(row: Record<string, unknown>): Project {
+  const date = typeof row.updated_at === "string" ? new Date(row.updated_at) : new Date();
+  return {
+    id: String(row.id ?? ""),
+    title: String(row.title ?? "Sans titre"),
+    genre: String(row.genre ?? "Autre"),
+    duration: String(row.target_duration ?? "3 à 5 minutes"),
+    idea: String(row.idea ?? ""),
+    updatedAt: new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(date),
+    status: row.status === "completed" ? "Prêt à développer" : "Brouillon",
+  };
 }
 
 function ProjectList({ projects, onRemove, onOpen, emptyText = "Aucun projet pour le moment. Ta prochaine idée peut commencer ici." }: { projects: Project[]; onRemove: (id: string) => void; onOpen: () => void; emptyText?: string }) {

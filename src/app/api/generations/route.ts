@@ -59,6 +59,8 @@ export async function POST(request: Request) {
           generation_id: generation.id,
           project: { id: project.id, title: project.title, genre: project.genre, duration },
           prompt,
+          pipeline: ["storyboard", "character_design", "scene_video", "character_voice", "sound_design", "music", "final_edit", "export"],
+          outputs: ["final_video", "scene_videos", "character_images", "dialogue_audio", "soundtrack"],
           callback_url: new URL("/api/generations/callback", request.url).toString(),
           callback_token: workerToken,
         }),

@@ -1,108 +1,186 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Activity, ArrowDownRight, ArrowRight, Bell, BookOpen, Check, ChevronDown,
+  Clapperboard, Clock3, Command, Film, FolderOpen, Gauge, Headphones,
+  Image as ImageIcon, Layers3, LayoutDashboard, Library, Menu, MoreHorizontal,
+  Plus, Search, Settings2, Sparkles, WandSparkles, X, Zap
+} from "lucide-react";
 
-const nav = [
-  { label: "Vue d’ensemble", icon: "⌂", section: "STUDIO" },
-  { label: "Créer un film", icon: "✧", section: "STUDIO" },
-  { label: "Mes projets", icon: "▤", section: "STUDIO" },
-  { label: "Personnages", icon: "◉", section: "CRÉATION" },
-  { label: "Studio vocal", icon: "♫", section: "CRÉATION" },
-  { label: "Univers & décors", icon: "▧", section: "CRÉATION" },
-  { label: "Bibliothèque", icon: "▣", section: "RESSOURCES" },
-  { label: "Paramètres", icon: "⚙", section: "ESPACE" },
+type Project = { id: string; title: string; genre: string; duration: string; idea: string; updatedAt: string; status: "Brouillon" | "Prêt à développer" };
+const STORAGE_KEY = "cinemind-projects-v1";
+const initialProjects: Project[] = [
+  { id: "sample-1", title: "Les archives du silence", genre: "Science-fiction", duration: "5 à 10 min", idea: "Une archiviste découvre des souvenirs qui n'appartiennent à personne.", updatedAt: "Exemple de projet", status: "Brouillon" },
+  { id: "sample-2", title: "Là où la lumière tombe", genre: "Drame", duration: "1 à 3 min", idea: "Un photographe retourne dans son village natal.", updatedAt: "Exemple de projet", status: "Brouillon" },
 ];
-
-const starters = [
-  { icon: "✧", title: "Film à partir d’un texte", desc: "Transforme une idée en véritable projet cinématographique.", prompt: "Créer un film à partir d’un texte" },
-  { icon: "▤", title: "Écrire un scénario", desc: "Construis une histoire, ses scènes et ses dialogues.", prompt: "Écrire un scénario" },
-  { icon: "◉", title: "Créer un personnage", desc: "Imagine un personnage cohérent pour ton univers.", prompt: "Créer un personnage" },
-  { icon: "♫", title: "Créer une voix", desc: "Prépare les voix et dialogues de ton projet.", prompt: "Créer une voix" },
+const navigation = [
+  { section: "ESPACE DE TRAVAIL", items: [{ label: "Vue d’ensemble", icon: LayoutDashboard }, { label: "Mes projets", icon: FolderOpen }] },
+  { section: "ATELIER CRÉATIF", items: [{ label: "Créer un film", icon: Clapperboard }, { label: "Scénarios", icon: BookOpen }, { label: "Personnages", icon: Layers3 }, { label: "Studio vocal", icon: Headphones }, { label: "Médiathèque", icon: Library }] },
+  { section: "ESPACE PERSONNEL", items: [{ label: "Paramètres", icon: Settings2 }] },
+];
+const tools = [
+  { title: "Film à partir d’une idée", desc: "Transforme un concept en projet cinématographique.", icon: Clapperboard, tag: "POPULAIRE", action: "Créer un film" },
+  { title: "Écriture de scénario", desc: "Structure ton récit, tes scènes et tes dialogues.", icon: BookOpen, tag: "ÉCRITURE", action: "Scénarios" },
+  { title: "Conception de personnages", desc: "Donne une identité claire à chaque personnage.", icon: Layers3, tag: "UNIVERS", action: "Personnages" },
+  { title: "Direction artistique", desc: "Définis l’atmosphère et le langage visuel.", icon: ImageIcon, tag: "VISUEL", action: "Médiathèque" },
 ];
 
 export default function Home() {
   const [active, setActive] = useState("Vue d’ensemble");
   const [showCreator, setShowCreator] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
   const [idea, setIdea] = useState("");
+  const [title, setTitle] = useState("");
   const [genre, setGenre] = useState("Science-fiction");
   const [duration, setDuration] = useState("3 à 5 minutes");
   const [notice, setNotice] = useState("");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("Tous");
+  const [loaded, setLoaded] = useState(false);
 
-  function startCreation() {
-    if (!idea.trim()) {
-      setNotice("Décris ton idée pour commencer.");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      setProjects(saved ? JSON.parse(saved) as Project[] : initialProjects);
+    } catch { setProjects(initialProjects); }
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (loaded) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+  }, [projects, loaded]);
+
+  const visibleProjects = useMemo(() => projects.filter((project) => {
+    const matchesQuery = (project.title + " " + project.genre + " " + project.idea).toLowerCase().includes(query.toLowerCase());
+    const matchesFilter = filter === "Tous" || project.status === filter;
+    return matchesQuery && matchesFilter;
+  }), [projects, query, filter]);
+
+  function openCreator() {
+    setNotice("");
+    setActive("Créer un film");
+    setShowCreator(true);
+  }
+
+  function createProject() {
+    if (idea.trim().length < 12) {
+      setNotice("Ajoute une idée un peu plus détaillée (12 caractères minimum) pour créer ton projet.");
       return;
     }
-    setNotice("Ton idée est prête. Le moteur de génération sera connecté dans la prochaine étape.");
+    const cleanTitle = title.trim() || idea.trim().split(/[.!?\n]/)[0].slice(0, 48) || "Nouveau projet";
+    const project: Project = {
+      id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()),
+      title: cleanTitle, genre, duration, idea: idea.trim(),
+      updatedAt: new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date()),
+      status: "Brouillon",
+    };
+    setProjects((current) => [project, ...current]);
+    setShowCreator(false);
+    setActive("Mes projets");
+    setTitle(""); setIdea(""); setNotice("");
+  }
+
+  function removeProject(id: string) {
+    setProjects((current) => current.filter((project) => project.id !== id));
   }
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">C</div>
-          <div><div className="brand-name">CineMind</div><div className="brand-sub">STUDIO AI</div></div>
-        </div>
-        {["STUDIO", "CRÉATION", "RESSOURCES", "ESPACE"].map((section) => (
-          <div key={section}>
-            <div className="nav-label">{section}</div>
-            {nav.filter((item) => item.section === section).map((item) => (
-              <button key={item.label} className={`nav-item ${active === item.label ? "active" : ""}`} onClick={() => { setActive(item.label); if (item.label === "Créer un film") setShowCreator(true); }}>
-                <span className="nav-icon">{item.icon}</span>{item.label}
-              </button>
-            ))}
-          </div>
-        ))}
+    <div className="app-shell">
+      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+        <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setActive("Vue d’ensemble"); setMobileNav(false); }}>
+          <span className="brand-symbol"><Clapperboard size={21} strokeWidth={1.5} /></span>
+          <span className="brand-copy"><strong>CineMind</strong><small>STUDIO <i>AI</i></small></span>
+        </a>
+        <div className="workspace-switch"><span className="workspace-avatar">C</span><span><b>Mon studio</b><small>Espace personnel</small></span><ChevronDown size={15} /></div>
+        <nav className="side-nav" aria-label="Navigation principale">
+          {navigation.map((group) => <div className="nav-group" key={group.section}>
+            <p className="nav-heading">{group.section}</p>
+            {group.items.map(({ label, icon: Icon }) => <button key={label} className={`nav-link ${active === label ? "is-active" : ""}`} onClick={() => { setActive(label); setMobileNav(false); if (label === "Créer un film") openCreator(); }}>
+              <Icon size={17} strokeWidth={1.7} /><span>{label}</span>{label === "Mes projets" && projects.length > 0 && <em>{projects.length}</em>}
+            </button>)}
+          </div>)}
+        </nav>
         <div className="sidebar-bottom">
-          <div className="credits">
-            <div className="credits-title">Solde de crédits</div>
-            <div className="credits-number">— <span style={{fontSize:11,color:"#8e8779"}}>crédits</span></div>
-            <div className="credits-bar"><span /></div>
-            <div className="credits-note">Le système de crédits arrive bientôt.</div>
+          <div className="plan-card">
+            <div className="plan-top"><span className="plan-icon"><Zap size={14} /></span><span>ESPACE CRÉATEUR</span><span className="plan-pill">BETA</span></div>
+            <strong>Ton studio prend forme.</strong>
+            <p>Les outils de création se construisent ici, dans un seul espace.</p>
+            <div className="plan-line"><span /></div>
+            <small>Configuration du moteur à venir</small>
           </div>
-          <div className="profile"><div className="avatar">CM</div><div>Cinéaste<small>Espace personnel</small></div></div>
+          <button className="account-row" onClick={() => setActive("Paramètres")}><span className="account-avatar">CM</span><span><b>Mon compte</b><small>Profil créateur</small></span><MoreHorizontal size={18} /></button>
         </div>
       </aside>
 
-      <main className="main">
+      {mobileNav && <button className="mobile-scrim" aria-label="Fermer le menu" onClick={() => setMobileNav(false)} />}
+      <main className="main-panel">
         <header className="topbar">
-          <div className="breadcrumb"><span className="mobile-menu">☰　</span>Studio　/　<b>{active}</b></div>
-          <div className="top-actions"><span className="status"><i /> Espace de création</span><button className="icon-btn" aria-label="Notifications">♧</button><button className="icon-btn" aria-label="Profil">CM</button></div>
+          <div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Ouvrir le menu"><Menu size={19} /></button><div className="crumb">CineMind Studio <span>/</span> <b>{active}</b></div></div>
+          <div className="topbar-right"><div className="system-status"><i /> Studio opérationnel</div><button className="top-icon" aria-label="Notifications"><Bell size={17} /></button><span className="top-avatar">CM</span></div>
         </header>
 
-        <section className="hero">
-          <div><div className="eyebrow">LE STUDIO CINÉMATOGRAPHIQUE IA</div><h1>Chaque idée mérite<br/>son <span>grand écran.</span></h1><p>Imagine ton histoire. CineMind t’accompagne pour lui donner vie,<br/>de la première phrase à la dernière scène.</p></div>
-          <button className="primary-btn" onClick={() => { setShowCreator(true); setActive("Créer un film"); }}>＋　Créer un film</button>
-        </section>
+        {active === "Vue d’ensemble" && <div className="page-content">
+          <section className="hero-panel">
+            <div className="hero-backdrop" />
+            <div className="hero-content">
+              <div className="eyebrow"><span /> L’ATELIER DES HISTOIRES</div>
+              <h1>Les grandes histoires<br />commencent par <em>une idée.</em></h1>
+              <p>Un espace de création pensé pour donner une forme à ton imagination.<br className="desktop-break" /> Imagine, développe, dirige. Le reste prend vie scène après scène.</p>
+              <div className="hero-actions"><button className="btn-gold" onClick={openCreator}><Sparkles size={16} /> Commencer un film <ArrowRight size={16} /></button><button className="btn-quiet" onClick={() => setActive("Mes projets")}>Explorer mes projets <ArrowDownRight size={15} /></button></div>
+            </div>
+            <div className="hero-caption"><span>01</span><i /> L’IMAGINATION N’A PAS DE LIMITE</div>
+          </section>
 
-        <div className="section-head"><h2>Commencer une création</h2><span>TON STUDIO, TES HISTOIRES</span></div>
-        <section className="quick-grid">
-          {starters.map((item) => <button className="quick-card" key={item.title} onClick={() => { setShowCreator(true); setNotice(item.prompt); }}>
-            <span className="quick-icon">{item.icon}</span><strong>{item.title}</strong><small>{item.desc}</small>
-          </button>)}
-        </section>
+          <section className="metrics-row">
+            <div className="metric"><span className="metric-icon"><Film size={17} /></span><div><small>MES PROJETS</small><strong>{projects.length.toString().padStart(2, "0")}</strong></div><span className="metric-foot">dans ton studio</span></div>
+            <div className="metric"><span className="metric-icon"><Clock3 size={17} /></span><div><small>EN COURS</small><strong>{projects.filter((p) => p.status === "Brouillon").length.toString().padStart(2, "0")}</strong></div><span className="metric-foot">à développer</span></div>
+            <div className="metric"><span className="metric-icon"><Gauge size={17} /></span><div><small>ESPACE CRÉATIF</small><strong>∞</strong></div><span className="metric-foot">tes idées, ton rythme</span></div>
+          </section>
 
-        <section className="feature">
-          <div className="feature-copy"><div className="eyebrow">BIENTÔT DANS TON STUDIO</div><h2>De ton imagination<br/>à l’écran.</h2><p>Un seul espace pour développer ton scénario, créer tes personnages, concevoir tes scènes et préparer ton film. Le moteur de génération vidéo sera intégré progressivement.</p><button className="primary-btn" onClick={() => { setShowCreator(true); setActive("Créer un film"); }}>Découvrir le créateur　→</button></div>
-          <div className="feature-visual"><div className="film-orb"><div className="orb-core">C</div></div></div>
-        </section>
+          <section className="section-block">
+            <div className="section-title"><div><span className="section-kicker">TON POINT DE DÉPART</span><h2>Que souhaites-tu créer ?</h2></div><span className="section-aside">CHOISIS TON ATELIER <ArrowRight size={13} /></span></div>
+            <div className="tool-grid">{tools.map(({ title: toolTitle, desc, icon: Icon, tag, action }, index) => <button className="tool-card" key={toolTitle} onClick={() => { if (index === 0) openCreator(); else setActive(action); }}>
+              <div className="tool-card-top"><span className="tool-icon"><Icon size={20} strokeWidth={1.5} /></span><span className="tool-tag">{tag}</span></div><h3>{toolTitle}</h3><p>{desc}</p><span className="tool-arrow"><ArrowRight size={16} /></span>
+            </button>)}</div>
+          </section>
 
-        <div className="section-head"><h2>Projets récents</h2><span>0 PROJET</span></div>
-        <section className="project-list"><div className="empty-note">Ton prochain film commencera ici. Crée un projet pour le retrouver dans cet espace.</div></section>
-        <div className="footer-note">CINEMIND STUDIO AI　·　IMAGINE. DIRECT. CREATE.</div>
+          <section className="section-block recent-block">
+            <div className="section-title"><div><span className="section-kicker">REPRENDRE LE FIL</span><h2>Projets récents</h2></div><button className="text-link" onClick={() => setActive("Mes projets")}>Voir tous les projets <ArrowRight size={14} /></button></div>
+            <ProjectList projects={projects.slice(0, 2)} onRemove={removeProject} onOpen={() => setActive("Mes projets")} />
+          </section>
+          <footer className="page-footer"><span>CINEMIND STUDIO AI</span><span>IMAGINE · DÉVELOPPE · DIRIGE</span><span>VERSION BÊTA</span></footer>
+        </div>}
+
+        {active === "Mes projets" && <div className="page-content inner-page">
+          <div className="page-heading"><div><span className="section-kicker">TON UNIVERS CRÉATIF</span><h1>Mes projets<span>.</span></h1><p>Retrouve tes idées et poursuis leur développement.</p></div><button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau projet</button></div>
+          <div className="library-toolbar"><label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un projet..." /></label><div className="filter-pills">{["Tous", "Brouillon", "Prêt à développer"].map((item) => <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div></div>
+          <ProjectList projects={visibleProjects} onRemove={removeProject} onOpen={() => {}} emptyText="Aucun projet ne correspond à cette recherche." />
+        </div>}
+
+        {active !== "Vue d’ensemble" && active !== "Mes projets" && <div className="page-content inner-page">
+          <div className="page-heading"><div><span className="section-kicker">ATELIER CINEMIND</span><h1>{active}<span>.</span></h1><p>Un espace dédié pour construire chaque élément de ton prochain univers.</p></div>{active === "Créer un film" && <button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau film</button>}</div>
+          <div className="coming-panel"><div className="coming-art"><div className="coming-ring"><WandSparkles size={31} /></div></div><span className="section-kicker">EN COURS DE CONSTRUCTION</span><h2>Chaque détail compte.</h2><p>Cet atelier sera relié à ton espace de projets et au moteur CineMind. Les outils seront activés avec leurs vraies fonctions, pas avec de simples boutons de décoration.</p>{active === "Paramètres" ? <div className="settings-note"><Activity size={16} /> Les réglages du compte et les connexions sécurisées seront disponibles après l’activation de Supabase.</div> : <button className="btn-outline" onClick={() => setActive("Vue d’ensemble")}>Retour à la vue d’ensemble <ArrowRight size={15} /></button>}</div>
+        </div>}
       </main>
 
-      {showCreator && <div role="dialog" aria-modal="true" aria-labelledby="creator-title" style={{position:"fixed",inset:0,zIndex:20,background:"rgba(0,0,0,.76)",display:"grid",placeItems:"center",padding:18}} onMouseDown={(e) => {if(e.target===e.currentTarget)setShowCreator(false);}}>
-        <div style={{width:"min(560px,100%)",background:"#12110f",border:"1px solid rgba(216,180,106,.25)",borderRadius:16,padding:26,boxShadow:"0 24px 90px #000"}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22}}><div><div className="eyebrow">NOUVEAU PROJET</div><h2 id="creator-title" style={{fontFamily:"Playfair Display,serif",fontSize:27,fontWeight:500,margin:0}}>Imagine ton prochain film.</h2></div><button className="icon-btn" onClick={()=>setShowCreator(false)} aria-label="Fermer">×</button></div>
-          <label style={{display:"block",fontSize:12,color:"#c9c1b2",marginBottom:8}}>Ton idée de film</label>
-          <textarea value={idea} onChange={(e)=>setIdea(e.target.value)} placeholder="Une exploratrice découvre une cité oubliée sous les glaces…" rows={5} style={{width:"100%",resize:"vertical",background:"#090909",border:"1px solid var(--line)",borderRadius:9,padding:13,color:"#f4f0e8",outline:"none",fontSize:13,lineHeight:1.6,marginBottom:17}}/>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:20}}><div><label style={{display:"block",fontSize:11,color:"#9b9589",marginBottom:7}}>Genre</label><select value={genre} onChange={(e)=>setGenre(e.target.value)} style={{width:"100%",padding:11,background:"#090909",border:"1px solid var(--line)",borderRadius:8,color:"#eee"}}><option>Science-fiction</option><option>Fantastique</option><option>Aventure</option><option>Drame</option><option>Thriller</option><option>Comédie</option><option>Documentaire</option></select></div><div><label style={{display:"block",fontSize:11,color:"#9b9589",marginBottom:7}}>Durée souhaitée</label><select value={duration} onChange={(e)=>setDuration(e.target.value)} style={{width:"100%",padding:11,background:"#090909",border:"1px solid var(--line)",borderRadius:8,color:"#eee"}}><option>Moins de 1 minute</option><option>1 à 3 minutes</option><option>3 à 5 minutes</option><option>5 à 10 minutes</option></select></div></div>
-          {notice && <p style={{fontSize:11,color:"#d8b46a",lineHeight:1.5}}>{notice}</p>}
-          <button className="primary-btn" style={{width:"100%"}} onClick={startCreation}>Préparer mon film　→</button>
-          <p style={{fontSize:10,color:"#6f6a60",textAlign:"center",margin:"12px 0 0"}}>La création de projet et la génération IA seront activées après la connexion du backend.</p>
-        </div>
+      {showCreator && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowCreator(false); }}>
+        <section className="creator-modal" role="dialog" aria-modal="true" aria-labelledby="creator-title">
+          <div className="modal-head"><div><span className="section-kicker">NOUVEAU PROJET · ÉTAPE 01</span><h2 id="creator-title">Tout commence par une histoire.</h2><p>Pose les premières bases de ton prochain film.</p></div><button className="modal-close" onClick={() => setShowCreator(false)} aria-label="Fermer"><X size={19} /></button></div>
+          <div className="form-field"><label htmlFor="project-title">Nom du projet <span>FACULTATIF</span></label><input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. : Les voyageurs de l’aube" maxLength={70} /></div>
+          <div className="form-field"><label htmlFor="project-idea">Décris ton idée <span>OBLIGATOIRE</span></label><textarea id="project-idea" value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="Imagine une histoire, un personnage, un monde… Décris librement ce que tu aimerais voir à l’écran." rows={5} maxLength={3000} /><small className="field-hint">{idea.length}/3000 caractères · Minimum 12 caractères</small></div>
+          <div className="form-grid"><div className="form-field"><label htmlFor="project-genre">Genre cinématographique</label><select id="project-genre" value={genre} onChange={(e) => setGenre(e.target.value)}><option>Science-fiction</option><option>Fantastique</option><option>Aventure</option><option>Drame</option><option>Thriller</option><option>Comédie</option><option>Documentaire</option><option>Animation</option></select></div><div className="form-field"><label htmlFor="project-duration">Durée envisagée</label><select id="project-duration" value={duration} onChange={(e) => setDuration(e.target.value)}><option>Moins de 1 minute</option><option>1 à 3 minutes</option><option>3 à 5 minutes</option><option>5 à 10 minutes</option><option>Plus de 10 minutes</option></select></div></div>
+          {notice && <p className="form-error" role="alert">{notice}</p>}
+          <div className="modal-foot"><span><Check size={14} /> Enregistrement du brouillon dans ce navigateur</span><button className="btn-gold" onClick={createProject}>Créer le projet <ArrowRight size={16} /></button></div>
+          <p className="modal-disclaimer">La création du dossier est active. La génération vidéo et la synchronisation multi-appareils seront activées avec le backend.</p>
+        </section>
       </div>}
     </div>
   );
+}
+
+function ProjectList({ projects, onRemove, onOpen, emptyText = "Aucun projet pour le moment. Ta prochaine idée peut commencer ici." }: { projects: Project[]; onRemove: (id: string) => void; onOpen: () => void; emptyText?: string }) {
+  if (!projects.length) return <div className="empty-state"><span><FolderOpen size={23} /></span><h3>La page est encore à écrire.</h3><p>{emptyText}</p></div>;
+  return <div className="project-grid">{projects.map((project, index) => <article className="project-card" key={project.id}><button className={`project-art art-${index % 3}`} onClick={onOpen} aria-label={`Ouvrir ${project.title}`}><span className="art-mark"><Film size={27} strokeWidth={1.2} /></span><span className="art-number">FILM N°{String(index + 1).padStart(2, "0")}</span><span className="art-title">{project.title}</span></button><div className="project-card-body"><div className="project-meta"><span>{project.genre}</span><span>{project.duration}</span></div><h3>{project.title}</h3><p>{project.idea}</p><div className="project-card-foot"><span><i /> {project.status}</span><button onClick={() => onRemove(project.id)} aria-label={`Supprimer ${project.title}`}><MoreHorizontal size={18} /></button></div></div></article>)}</div>;
 }

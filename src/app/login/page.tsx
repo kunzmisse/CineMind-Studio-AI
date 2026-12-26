@@ -39,7 +39,7 @@ export default function LoginPage() {
       } else {
         const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
         if (authError) throw authError;
-        router.replace(search.get("next") || "/");
+        router.replace("/");
         router.refresh();
       }
     } catch (caught) {

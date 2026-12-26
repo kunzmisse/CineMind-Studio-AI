@@ -77,8 +77,9 @@ export async function POST(request: Request) {
 
   const { data: generation, error: insertError } = await admin.from("generations").insert({
     project_id: project.id, owner_id: user.id, kind: "video", status: "queued",
-    prompt, provider: "cinemind-cpu", model: "storyboard-voice-ffmpeg-v2",
-    progress: 0, usage: { scene_count: scenes.length, renderer: "cpu", mode: "background" },
+    prompt, provider: gpuEngineUrl ? "cinemind-wan-gpu" : "cinemind-cpu",
+    model: gpuEngineUrl ? "wan2.2-ti2v-5b" : "storyboard-voice-ffmpeg-v2",
+    progress: 0, usage: { scene_count: scenes.length, renderer: gpuEngineUrl ? "gpu" : "cpu", mode: "background" },
   }).select("id").single();
 
   if (insertError || !generation) {
@@ -145,7 +146,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ generation: { id, status: generation.status, progress: generation.progress }, error: generation.error_message });
     }
 
-    const engineUrl = process.env.CINEMIND_ENGINE_URL?.replace(/\/$/, "");
+    const engineUrl = generation.provider === "cinemind-wan-gpu"
+      ? process.env.CINEMIND_GPU_ENGINE_URL?.replace(/\/$/, "")
+      : process.env.CINEMIND_ENGINE_URL?.replace(/\/$/, "");
     if (!engineUrl) return NextResponse.json({ error: "Moteur CineMind non configuré." }, { status: 503 });
 
     const statusResponse = await fetch(engineUrl + "/v1/jobs/" + encodeURIComponent(generation.provider_job_id), {

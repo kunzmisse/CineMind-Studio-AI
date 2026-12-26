@@ -35,6 +35,7 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Tous");
   const [loaded, setLoaded] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -77,6 +78,7 @@ export default function Home() {
       updatedAt: new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date()),
       status: "Brouillon",
     };
+    setIsSaving(true);
     try {
       const response = await fetch("/api/projects", {
         method: "POST",
@@ -173,6 +175,7 @@ export default function Home() {
 
         {active === "Mes projets" && <div className="page-content inner-page">
           <div className="page-heading"><div><span className="section-kicker">TON UNIVERS CRÉATIF</span><h1>Mes projets<span>.</span></h1><p>Retrouve tes idées et poursuis leur développement.</p></div><button className="btn-gold" onClick={openCreator}><Plus size={17} /> Nouveau projet</button></div>
+          {notice && <p className="form-error" role="status">{notice}</p>}
           <div className="library-toolbar"><label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un projet..." /></label><div className="filter-pills">{["Tous", "Brouillon", "Prêt à développer"].map((item) => <button key={item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)}>{item}</button>)}</div></div>
           <ProjectList projects={visibleProjects} onRemove={removeProject} onOpen={() => {}} emptyText="Aucun projet ne correspond à cette recherche." />
         </div>}
@@ -185,13 +188,13 @@ export default function Home() {
 
       {showCreator && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowCreator(false); }}>
         <section className="creator-modal" role="dialog" aria-modal="true" aria-labelledby="creator-title">
-          <div className="modal-head"><div><span className="section-kicker">NOUVEAU PROJET · ÉTAPE 01</span><h2 id="creator-title">Tout commence par une histoire.</h2><p>Pose les premières bases de ton prochain film.</p></div><button className="modal-close" onClick={() => setShowCreator(false)} aria-label="Fermer"><X size={19} /></button></div>
+          <div className="modal-head"><div><span className="section-kicker">NOUVEAU PROJET · ÉTAPE 01</span><h2 id="creator-title">Préparons ton prochain film.</h2><p>Pose les premières bases de ton prochain film.</p></div><button className="modal-close" onClick={() => setShowCreator(false)} aria-label="Fermer"><X size={19} /></button></div>
           <div className="form-field"><label htmlFor="project-title">Nom du projet <span>FACULTATIF</span></label><input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. : Les voyageurs de l’aube" maxLength={70} /></div>
           <div className="form-field"><label htmlFor="project-idea">Décris ton idée <span>OBLIGATOIRE</span></label><textarea id="project-idea" value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="Imagine une histoire, un personnage, un monde… Décris librement ce que tu aimerais voir à l’écran." rows={5} maxLength={3000} /><small className="field-hint">{idea.length}/3000 caractères · Minimum 12 caractères</small></div>
           <div className="form-grid"><div className="form-field"><label htmlFor="project-genre">Genre cinématographique</label><select id="project-genre" value={genre} onChange={(e) => setGenre(e.target.value)}><option>Science-fiction</option><option>Fantastique</option><option>Aventure</option><option>Drame</option><option>Thriller</option><option>Comédie</option><option>Documentaire</option><option>Animation</option></select></div><div className="form-field"><label htmlFor="project-duration">Durée envisagée</label><select id="project-duration" value={duration} onChange={(e) => setDuration(e.target.value)}><option>Moins de 1 minute</option><option>1 à 3 minutes</option><option>3 à 5 minutes</option><option>5 à 10 minutes</option><option>Plus de 10 minutes</option></select></div></div>
           {notice && <p className="form-error" role="alert">{notice}</p>}
-          <div className="modal-foot"><span><Check size={14} /> Enregistrement du brouillon dans ce navigateur</span><button className="btn-gold" onClick={createProject}>Créer le projet <ArrowRight size={16} /></button></div>
-          <p className="modal-disclaimer">La création du dossier est active. La génération vidéo et la synchronisation multi-appareils seront activées avec le backend.</p>
+          <div className="modal-foot"><span><Check size={14} /> {isSaving ? "Enregistrement en cours…" : "Sauvegarde du brief dans ton espace"}</span><button className="btn-gold" onClick={createProject} disabled={isSaving}>{isSaving ? "Enregistrement…" : "Enregistrer le projet"} <ArrowRight size={16} /></button></div>
+          <p className="modal-disclaimer">Important : ce formulaire enregistre le brief du film. Il ne génère pas encore de vidéo ; le moteur vidéo et ses serveurs de calcul restent à connecter.</p>
         </section>
       </div>}
     </div>

@@ -17,8 +17,8 @@ export async function POST(request: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return NextResponse.json({ error: "Connecte-toi pour créer un film." }, { status: 401 });
 
-    const workerUrl = process.env.CINEMIND_VIDEO_WORKER_URL;
-    const workerToken = process.env.CINEMIND_VIDEO_WORKER_TOKEN;
+    const workerUrl = process.env.CINEMIND_WORKER_URL;
+    const workerToken = process.env.CINEMIND_WORKER_SECRET;
     if (!workerUrl || !workerToken) {
       return NextResponse.json({
         error: "Le moteur vidéo distant n'est pas encore connecté. Ton projet est sauvegardé, mais aucune vidéo n'a été générée."

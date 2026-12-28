@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 let client: S3Client | null = null;
@@ -40,7 +40,7 @@ export async function uploadR2Object(key: string, body: Uint8Array, contentType:
 
 export async function getR2ObjectUrl(key: string, expiresIn = 3600) {
   const { bucket } = config();
-  return getSignedUrl(getClient(), new (await import("@aws-sdk/client-s3")).GetObjectCommand({
+  return getSignedUrl(getClient(), new GetObjectCommand({
     Bucket: bucket, Key: key,
   }), { expiresIn });
 }

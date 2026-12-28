@@ -40,14 +40,18 @@ export async function POST(request: Request) {
     portrait: { width: 768, height: 1024 },
   };
   const size = dimensions[String(body.format || "square")] || dimensions.square;
-  const model = process.env.CLOUDFLARE_IMAGE_MODEL || "@cf/black-forest-labs/flux-1-schnell";
+  const model = process.env.CLOUDFLARE_IMAGE_MODEL || "@cf/black-forest-labs/flux-2-klein-4b";
   const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + model.split("/").map(encodeURIComponent).join("/");
 
   try {
+    const form = new FormData();
+    form.set("prompt", prompt);
+    form.set("width", String(size.width));
+    form.set("height", String(size.height));
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, steps: 4 }),
+      headers: { Authorization: "Bearer " + apiToken },
+      body: form,
       cache: "no-store",
       signal: AbortSignal.timeout(55000),
     });

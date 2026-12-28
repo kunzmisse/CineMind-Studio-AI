@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { getR2BucketName, isR2Enabled, signR2Object, uploadR2Object } from "@/lib/storage/r2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,8 +32,12 @@ function buildScenes(prompt: string) {
   return scenes.slice(0, 8).map((scene) => scene.slice(0, 700));
 }
 
-async function signedVideoUrl(admin: ReturnType<typeof adminClient>, objectPath: string) {
-  const { data, error } = await admin.storage.from("cinemind-assets").createSignedUrl(objectPath, 60 * 60);
+async function signedVideoUrl(admin: ReturnType<typeof adminClient>, objectPath: string, bucket: string) {
+  if (bucket === getR2BucketName()) {
+    if (!isR2Enabled()) throw new Error("Le stockage R2 est désactivé ou sa configuration est incomplète.");
+    return signR2Object(objectPath, 60 * 60);
+  }
+  const { data, error } = await admin.storage.from(bucket).createSignedUrl(objectPath, 60 * 60);
   if (error) throw error;
   return data.signedUrl;
 }
@@ -136,9 +141,9 @@ export async function GET(request: Request) {
     if (error || !generation) return NextResponse.json({ error: "Génération introuvable." }, { status: 404 });
 
     const { data: existingAsset } = await admin.from("assets")
-      .select("object_path").eq("generation_id", id).maybeSingle();
+      .select("object_path,bucket").eq("generation_id", id).maybeSingle();
     if (existingAsset?.object_path) {
-      const videoUrl = await signedVideoUrl(admin, existingAsset.object_path);
+      const videoUrl = await signedVideoUrl(admin, existingAsset.object_path, existingAsset.bucket);
       return NextResponse.json({ generation: { id, status: "completed", progress: 100 }, videoUrl });
     }
 
@@ -184,15 +189,21 @@ export async function GET(request: Request) {
     if (video.byteLength < 1000) throw new Error("Le moteur a renvoyé un fichier vidéo invalide.");
 
     const objectPath = user.id + "/" + generation.project_id + "/" + id + ".mp4";
-    const { error: uploadError } = await admin.storage.from("cinemind-assets")
-      .upload(objectPath, video, { contentType: "video/mp4", upsert: true });
-    if (uploadError) throw uploadError;
+    const r2StorageEnabled = isR2Enabled();
+    const bucket = r2StorageEnabled ? getR2BucketName() : "cinemind-assets";
+    if (r2StorageEnabled) {
+      await uploadR2Object(objectPath, video, "video/mp4");
+    } else {
+      const { error: uploadError } = await admin.storage.from(bucket)
+        .upload(objectPath, video, { contentType: "video/mp4", upsert: true });
+      if (uploadError) throw uploadError;
+    }
 
     const { error: assetError } = await admin.from("assets").insert({
       project_id: generation.project_id, owner_id: user.id, generation_id: id,
-      kind: "video", bucket: "cinemind-assets", object_path: objectPath,
+      kind: "video", bucket, object_path: objectPath,
       mime_type: "video/mp4", size_bytes: video.byteLength,
-      metadata: { renderer: generation.provider === "cinemind-wan-gpu" ? "Wan2.2-TI2V-5B GPU" : "CineMind CPU Engine", mode: "background" },
+      metadata: { renderer: generation.provider === "cinemind-wan-gpu" ? "Wan2.2-TI2V-5B GPU" : "CineMind CPU Engine", mode: "background", storage: r2StorageEnabled ? "cloudflare-r2" : "supabase-storage" },
     });
     if (assetError && !String(assetError.message).toLowerCase().includes("duplicate")) throw assetError;
 
@@ -202,7 +213,7 @@ export async function GET(request: Request) {
     }).eq("id", id);
     await admin.from("projects").update({ status: "completed" }).eq("id", generation.project_id);
 
-    const videoUrl = await signedVideoUrl(admin, objectPath);
+    const videoUrl = await signedVideoUrl(admin, objectPath, bucket);
     return NextResponse.json({ generation: { id, status: "completed", progress: 100 }, videoUrl });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible de consulter la génération.";

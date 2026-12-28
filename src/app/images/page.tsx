@@ -114,14 +114,14 @@ export default function ImageStudioPage() {
           <button type="button" className="image-create-project-toggle" onClick={() => { setShowCreateProject(value => !value); setProjectError(""); }}>
             {showCreateProject ? "Fermer" : projects.length ? "+ Créer un autre projet" : "+ Créer mon premier projet"}
           </button>
-          {showCreateProject && <form className="image-create-project" onSubmit={createProject}>
+          {showCreateProject && <div className="image-create-project">
             <label htmlFor="new-project-title">NOM DU PROJET</label>
             <input id="new-project-title" value={newProjectTitle} onChange={event => setNewProjectTitle(event.target.value)} placeholder="Ex. Les voyageurs du temps" maxLength={100}/>
             <label htmlFor="new-project-idea">DESCRIPTION DU PROJET</label>
             <textarea id="new-project-idea" value={newProjectIdea} onChange={event => setNewProjectIdea(event.target.value)} placeholder="Décris ton film ou ton idée en quelques phrases…" rows={3} maxLength={12000}/>
-            <button type="submit" disabled={creatingProject || newProjectIdea.trim().length < 12}>{creatingProject ? "Création…" : "Créer et sélectionner ce projet"}</button>
+            <button type="button" onClick={() => void createProject()} disabled={creatingProject || newProjectIdea.trim().length < 12}>{creatingProject ? "Création…" : "Créer et sélectionner ce projet"}</button>
             {projectError && <p className="image-error" role="alert">{projectError}</p>}
-          </form>}
+          </div>}
           {!projects.length && <p className="image-project-hint">Crée un projet ici pour pouvoir y enregistrer les images générées.</p>}
           <label htmlFor="image-prompt">DESCRIPTION DE L’IMAGE</label>
           <textarea id="image-prompt" value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Décris précisément ce que tu veux voir : sujet, décor, lumière, cadrage, ambiance…" maxLength={2000} rows={7}/>

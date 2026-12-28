@@ -234,11 +234,10 @@ export default function Home() {
           <span className="brand-copy"><strong>CineMind</strong><small>STUDIO <i>AI</i></small></span>
         </a>
         <div className="workspace-switch"><span className="workspace-avatar">C</span><span><b>Mon studio</b><small>Espace personnel</small></span><ChevronDown size={15} /></div>
-        <a className="nav-link" href="/ai" style={{ textDecoration: "none", marginBottom: 12 }}><Sparkles size={17} strokeWidth={1.7} /><span>Ouvrir l’espace IA</span><ArrowRight size={14} /></a>
         <nav className="side-nav" aria-label="Navigation principale">
           {navigation.map((group) => <div className="nav-group" key={group.section}>
             <p className="nav-heading">{group.section}</p>
-            {group.items.map(({ label, icon: Icon }) => <button key={label} className={`nav-link ${active === label ? "is-active" : ""}`} onClick={() => { setActive(label); setMobileNav(false); if (label === "Créer un film") openCreator(); }}>
+            {group.items.map(({ label, icon: Icon }) => <button key={label} className={`nav-link ${active === label ? "is-active" : ""}`} onClick={() => { if (label === "Assistant IA") { window.location.assign("/ai"); return; } setActive(label); setMobileNav(false); if (label === "Créer un film") openCreator(); }}>
               <Icon size={17} strokeWidth={1.7} /><span>{label}</span>{label === "Mes projets" && projects.length > 0 && <em>{projects.length}</em>}
             </button>)}
           </div>)}

@@ -12,6 +12,7 @@ type Project = { id: string; title: string; genre: string; duration: string; ide
 
 const navigation = [
   { section: "ESPACE DE TRAVAIL", items: [{ label: "Vue d’ensemble", icon: LayoutDashboard }, { label: "Mes projets", icon: FolderOpen }] },
+  { section: "INTELLIGENCE", items: [{ label: "Assistant IA", icon: Sparkles }] },
   { section: "ATELIER CRÉATIF", items: [{ label: "Créer un film", icon: Clapperboard }, { label: "Scénarios", icon: BookOpen }, { label: "Personnages", icon: Layers3 }, { label: "Studio vocal", icon: Headphones }, { label: "Médiathèque", icon: Library }] },
   { section: "ESPACE PERSONNEL", items: [{ label: "Paramètres", icon: Settings2 }] },
 ];
@@ -236,7 +237,7 @@ export default function Home() {
         <nav className="side-nav" aria-label="Navigation principale">
           {navigation.map((group) => <div className="nav-group" key={group.section}>
             <p className="nav-heading">{group.section}</p>
-            {group.items.map(({ label, icon: Icon }) => <button key={label} className={`nav-link ${active === label ? "is-active" : ""}`} onClick={() => { setActive(label); setMobileNav(false); if (label === "Créer un film") openCreator(); }}>
+            {group.items.map(({ label, icon: Icon }) => <button key={label} className={`nav-link ${active === label ? "is-active" : ""}`} onClick={() => { if (label === "Assistant IA") { window.location.assign("/ai"); return; } setActive(label); setMobileNav(false); if (label === "Créer un film") openCreator(); }}>
               <Icon size={17} strokeWidth={1.7} /><span>{label}</span>{label === "Mes projets" && projects.length > 0 && <em>{projects.length}</em>}
             </button>)}
           </div>)}

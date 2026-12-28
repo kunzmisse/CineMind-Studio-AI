@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 let client: S3Client | null = null;
@@ -28,6 +28,12 @@ function getClient() {
 
 export function r2Bucket() {
   return config().bucket;
+}
+
+export async function checkR2Connection() {
+  const { bucket } = config();
+  await getClient().send(new HeadBucketCommand({ Bucket: bucket }));
+  return true;
 }
 
 export async function uploadR2Object(key: string, body: Uint8Array, contentType: string) {

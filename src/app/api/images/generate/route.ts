@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { getR2ObjectUrl, uploadR2Object } from "@/lib/storage/r2";
+import { deleteR2Object, getR2ObjectUrl, uploadR2Object } from "@/lib/storage/r2";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,14 +25,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Le moteur d’images Cloudflare n’est pas configuré côté serveur." }, { status: 503 });
   }
 
-  let body: { prompt?: unknown; format?: unknown };
+  let body: { prompt?: unknown; format?: unknown; projectId?: unknown };
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "Requête invalide." }, { status: 400 }); }
 
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  const projectId = typeof body.projectId === "string" ? body.projectId : "";
   if (prompt.length < 8 || prompt.length > 2000) {
     return NextResponse.json({ error: "La description doit contenir entre 8 et 2 000 caractères." }, { status: 400 });
   }
+  if (!projectId) return NextResponse.json({ error: "Choisis un projet pour classer cette image." }, { status: 400 });
+
+  const admin = adminClient();
+  const { data: project, error: projectError } = await admin.from("projects")
+    .select("id").eq("id", projectId).eq("owner_id", user.id).single();
+  if (projectError || !project) return NextResponse.json({ error: "Projet introuvable dans ton espace." }, { status: 404 });
 
   const dimensions: Record<string, { width: number; height: number }> = {
     square: { width: 1024, height: 1024 },
@@ -65,28 +72,43 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Le modèle a renvoyé un fichier image invalide." }, { status: 502 });
     }
 
-    const objectPath = user.id + "/images/" + crypto.randomUUID() + ".jpg";
-    const bucket = await uploadR2Object(objectPath, image, "image/jpeg");
-    const admin = adminClient();
+    const { data: generation, error: generationError } = await admin.from("generations").insert({
+      project_id: project.id,
+      owner_id: user.id,
+      kind: "image",
+      status: "completed",
+      prompt,
+      provider: "cloudflare-workers-ai",
+      model,
+      progress: 100,
+      usage: { width: size.width, height: size.height },
+    }).select("id").single();
+    if (generationError || !generation) throw new Error("Impossible d’enregistrer la génération.");
+
+    const objectPath = user.id + "/images/" + crypto.randomUUID() + ".png";
+    const bucket = await uploadR2Object(objectPath, image, "image/png");
     const { data: asset, error: assetError } = await admin.from("assets").insert({
       owner_id: user.id,
-      project_id: null,
-      generation_id: null,
+      project_id: project.id,
+      generation_id: generation.id,
       kind: "image",
       bucket,
       object_path: objectPath,
-      mime_type: "image/jpeg",
+      mime_type: "image/png",
       size_bytes: image.byteLength,
       metadata: { prompt, model, width: size.width, height: size.height, provider: "cloudflare-workers-ai" },
     }).select("id,created_at").single();
 
     if (assetError || !asset) {
-      return NextResponse.json({ error: "Image générée, mais impossible d’enregistrer sa fiche dans la médiathèque." }, { status: 500 });
+      await deleteR2Object(objectPath).catch(() => undefined);
+      await admin.from("generations").update({ status: "failed", error_code: "asset_save_failed" }).eq("id", generation.id);
+      throw new Error("Image générée, mais impossible de l’enregistrer dans la médiathèque.");
     }
 
     const url = await getR2ObjectUrl(objectPath, 3600);
     return NextResponse.json({ image: { id: asset.id, url, prompt, createdAt: asset.created_at, width: size.width, height: size.height, model } });
-  } catch {
-    return NextResponse.json({ error: "Le service d’images ne répond pas pour le moment. Réessaie dans un instant." }, { status: 502 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Le service d’images ne répond pas.";
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }

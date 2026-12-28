@@ -25,7 +25,7 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   const isLogin = request.nextUrl.pathname.startsWith("/login");
   const isAuthCallback = request.nextUrl.pathname.startsWith("/auth/callback");
-  const isStudio = request.nextUrl.pathname.startsWith("/studio") || request.nextUrl.pathname.startsWith("/ai");
+  const isStudio = request.nextUrl.pathname.startsWith("/studio") || request.nextUrl.pathname.startsWith("/ai") || request.nextUrl.pathname.startsWith("/images");
 
   if (!user && isStudio) {
     const destination = request.nextUrl.clone();

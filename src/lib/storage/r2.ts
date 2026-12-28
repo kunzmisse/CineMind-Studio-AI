@@ -1,11 +1,10 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-
-const enabled = () => process.env.CINEMIND_R2_ENABLED === "true";
 
 export function getR2BucketName() {
   return process.env.CLOUDFLARE_R2_BUCKET || "";
@@ -13,7 +12,7 @@ export function getR2BucketName() {
 
 export function isR2Enabled() {
   return Boolean(
-    enabled() &&
+    process.env.CINEMIND_R2_ENABLED === "true" &&
     process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
     process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
     process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY &&
@@ -37,11 +36,7 @@ function getR2Client() {
   });
 }
 
-export async function uploadR2Object(
-  key: string,
-  body: Uint8Array,
-  contentType: string,
-) {
+export async function uploadR2Object(key: string, body: Uint8Array, contentType: string) {
   const bucket = getR2BucketName();
   await getR2Client().send(new PutObjectCommand({
     Bucket: bucket,
@@ -55,10 +50,7 @@ export async function uploadR2Object(
 export async function signR2Object(key: string, expiresIn = 3600) {
   return getSignedUrl(
     getR2Client(),
-    new (await import("@aws-sdk/client-s3")).GetObjectCommand({
-      Bucket: getR2BucketName(),
-      Key: key,
-    }),
+    new GetObjectCommand({ Bucket: getR2BucketName(), Key: key }),
     { expiresIn },
   );
 }

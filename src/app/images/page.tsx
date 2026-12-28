@@ -23,6 +23,11 @@ export default function ImageStudioPage() {
   const [error, setError] = useState("");
   const [latest, setLatest] = useState<GeneratedImage | null>(null);
   const [gallery, setGallery] = useState<Asset[]>([]);
+  const [showCreateProject, setShowCreateProject] = useState(false);
+  const [newProjectTitle, setNewProjectTitle] = useState("");
+  const [newProjectIdea, setNewProjectIdea] = useState("");
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [projectError, setProjectError] = useState("");
 
   async function loadGallery() {
     try {
@@ -43,6 +48,30 @@ export default function ImageStudioPage() {
     }).catch(() => undefined);
     void loadGallery();
   }, []);
+
+  async function createProject(event: FormEvent) {
+    event.preventDefault();
+    if (newProjectIdea.trim().length < 12 || creatingProject) return;
+    setCreatingProject(true);
+    setProjectError("");
+    try {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: newProjectTitle.trim(), idea: newProjectIdea.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.project?.id) throw new Error(data.error || "Impossible de créer le projet.");
+      const created = data.project as Project;
+      setProjects(current => [created, ...current]);
+      setProjectId(created.id);
+      setNewProjectTitle("");
+      setNewProjectIdea("");
+      setShowCreateProject(false);
+    } catch (caught) {
+      setProjectError(caught instanceof Error ? caught.message : "Erreur lors de la création du projet.");
+    } finally { setCreatingProject(false); }
+  }
 
   async function generate(event: FormEvent) {
     event.preventDefault();
@@ -82,7 +111,18 @@ export default function ImageStudioPage() {
           <select id="image-project" value={projectId} onChange={event => setProjectId(event.target.value)} disabled={!projects.length}>
             {projects.length ? projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>) : <option value="">Aucun projet disponible</option>}
           </select>
-          {!projects.length && <p className="image-project-hint">Crée d’abord un projet dans le studio pour y classer tes images.</p>}
+          <button type="button" className="image-create-project-toggle" onClick={() => { setShowCreateProject(value => !value); setProjectError(""); }}>
+            {showCreateProject ? "Fermer" : projects.length ? "+ Créer un autre projet" : "+ Créer mon premier projet"}
+          </button>
+          {showCreateProject && <form className="image-create-project" onSubmit={createProject}>
+            <label htmlFor="new-project-title">NOM DU PROJET</label>
+            <input id="new-project-title" value={newProjectTitle} onChange={event => setNewProjectTitle(event.target.value)} placeholder="Ex. Les voyageurs du temps" maxLength={100}/>
+            <label htmlFor="new-project-idea">DESCRIPTION DU PROJET</label>
+            <textarea id="new-project-idea" value={newProjectIdea} onChange={event => setNewProjectIdea(event.target.value)} placeholder="Décris ton film ou ton idée en quelques phrases…" rows={3} maxLength={12000}/>
+            <button type="submit" disabled={creatingProject || newProjectIdea.trim().length < 12}>{creatingProject ? "Création…" : "Créer et sélectionner ce projet"}</button>
+            {projectError && <p className="image-error" role="alert">{projectError}</p>}
+          </form>}
+          {!projects.length && <p className="image-project-hint">Crée un projet ici pour pouvoir y enregistrer les images générées.</p>}
           <label htmlFor="image-prompt">DESCRIPTION DE L’IMAGE</label>
           <textarea id="image-prompt" value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Décris précisément ce que tu veux voir : sujet, décor, lumière, cadrage, ambiance…" maxLength={2000} rows={7}/>
           <div className="image-prompt-count">{prompt.length}/2000</div>

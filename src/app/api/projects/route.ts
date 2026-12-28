@@ -11,7 +11,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from("projects")
-      .select("id,title,idea,genre,target_duration,status,created_at,updated_at")
+      .select("id,title,idea,genre,target_duration,status,screenplay,created_at,updated_at")
       .order("updated_at", { ascending: false });
 
     if (error) throw error;

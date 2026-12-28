@@ -32,7 +32,12 @@ function buildScenes(prompt: string) {
   return scenes.slice(0, 8).map((scene) => scene.slice(0, 700));
 }
 
-async function signedVideoUrl(objectPath: string) {
+async function signedVideoUrl(admin: ReturnType<typeof adminClient>, objectPath: string, bucket?: string | null) {
+  if (bucket && bucket !== process.env.CLOUDFLARE_R2_BUCKET) {
+    const { data, error } = await admin.storage.from(bucket).createSignedUrl(objectPath, 60 * 60);
+    if (error) throw error;
+    return data.signedUrl;
+  }
   return getR2ObjectUrl(objectPath, 60 * 60);
 }
 
@@ -135,9 +140,9 @@ export async function GET(request: Request) {
     if (error || !generation) return NextResponse.json({ error: "Génération introuvable." }, { status: 404 });
 
     const { data: existingAsset } = await admin.from("assets")
-      .select("object_path").eq("generation_id", id).maybeSingle();
+      .select("object_path,bucket").eq("generation_id", id).maybeSingle();
     if (existingAsset?.object_path) {
-      const videoUrl = await signedVideoUrl(existingAsset.object_path);
+      const videoUrl = await signedVideoUrl(admin, existingAsset.object_path, existingAsset.bucket);
       return NextResponse.json({ generation: { id, status: "completed", progress: 100 }, videoUrl });
     }
 
@@ -199,7 +204,7 @@ export async function GET(request: Request) {
     }).eq("id", id);
     await admin.from("projects").update({ status: "completed" }).eq("id", generation.project_id);
 
-    const videoUrl = await signedVideoUrl(objectPath);
+    const videoUrl = await signedVideoUrl(admin, objectPath, r2Bucket());
     return NextResponse.json({ generation: { id, status: "completed", progress: 100 }, videoUrl });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible de consulter la génération.";

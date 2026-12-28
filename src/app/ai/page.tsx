@@ -70,7 +70,7 @@ export default function AIWorkspacePage() {
       </aside>
 
       <section className="ai-main">
-        <header className="ai-topbar"><div><span className="ai-kicker">CINEMIND / INTELLIGENCE</span><h1>Assistant IA <ChevronDown size={17}/></h1></div><Link href="/studio" className="ai-top-link">Mon espace créatif <ArrowLeft size={14}/></Link></header>
+        <header className="ai-topbar"><div><span className="ai-kicker">CINEMIND / INTELLIGENCE</span><h1>Assistant IA <ChevronDown size={17}/></h1></div><div className="ai-top-actions"><Link href="/images" className="ai-image-link"><Sparkles size={14}/> Créer une image</Link><Link href="/studio" className="ai-top-link">Mon espace créatif <ArrowLeft size={14}/></Link></div></header>
         <div className="ai-conversation">
           {messages.length === 0 ? (
             <div className="ai-welcome">

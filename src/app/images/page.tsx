@@ -6,6 +6,7 @@ import { ArrowLeft, ImagePlus, LoaderCircle, Sparkles, WandSparkles } from "luci
 
 type GeneratedImage = { id: string; url: string; prompt: string; createdAt: string; width?: number; height?: number; model?: string };
 type Asset = { id: string; kind: string; url: string | null; metadata?: Record<string, unknown>; created_at: string };
+type Project = { id: string; title: string };
 
 const ideas = [
   "Un plan cinématographique d’une ville futuriste sous la pluie, reflets néon, composition grand angle",
@@ -16,6 +17,8 @@ const ideas = [
 export default function ImageStudioPage() {
   const [prompt, setPrompt] = useState("");
   const [format, setFormat] = useState("landscape");
+  const [projectId, setProjectId] = useState("");
+  const [projects, setProjects] = useState<Project[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [latest, setLatest] = useState<GeneratedImage | null>(null);
@@ -29,11 +32,21 @@ export default function ImageStudioPage() {
     } catch { /* The generator remains usable even if the gallery cannot load. */ }
   }
 
-  useEffect(() => { void loadGallery(); }, []);
+  useEffect(() => {
+    fetch("/api/projects", { cache: "no-store" }).then(async response => {
+      const data = await response.json();
+      if (response.ok) {
+        const list = (data.projects || []) as Project[];
+        setProjects(list);
+        if (list.length) setProjectId(list[0].id);
+      }
+    }).catch(() => undefined);
+    void loadGallery();
+  }, []);
 
   async function generate(event: FormEvent) {
     event.preventDefault();
-    if (prompt.trim().length < 8 || busy) return;
+    if (prompt.trim().length < 8 || !projectId || busy) return;
     setBusy(true);
     setError("");
     setLatest(null);
@@ -41,7 +54,7 @@ export default function ImageStudioPage() {
       const response = await fetch("/api/images/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt.trim(), format }),
+        body: JSON.stringify({ prompt: prompt.trim(), format, projectId }),
       });
       const data = await response.json();
       if (!response.ok || !data.image) throw new Error(data.error || "La génération a échoué.");
@@ -61,10 +74,15 @@ export default function ImageStudioPage() {
       <section className="image-studio-hero">
         <div className="image-studio-kicker">CRÉATION VISUELLE PAR IA</div>
         <h1>Donne une image à <em>tes idées.</em></h1>
-        <p>Décris une scène, une ambiance ou une direction artistique. FLUX génère le visuel et CineMind le range dans ta médiathèque.</p>
+        <p>Décris une scène, une ambiance ou une direction artistique. FLUX génère le visuel et CineMind le range dans la médiathèque de ton projet.</p>
       </section>
       <div className="image-studio-layout">
         <form className="image-prompt-panel" onSubmit={generate}>
+          <label htmlFor="image-project">PROJET</label>
+          <select id="image-project" value={projectId} onChange={event => setProjectId(event.target.value)} disabled={!projects.length}>
+            {projects.length ? projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>) : <option value="">Aucun projet disponible</option>}
+          </select>
+          {!projects.length && <p className="image-project-hint">Crée d’abord un projet dans le studio pour y classer tes images.</p>}
           <label htmlFor="image-prompt">DESCRIPTION DE L’IMAGE</label>
           <textarea id="image-prompt" value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Décris précisément ce que tu veux voir : sujet, décor, lumière, cadrage, ambiance…" maxLength={2000} rows={7}/>
           <div className="image-prompt-count">{prompt.length}/2000</div>
@@ -74,7 +92,7 @@ export default function ImageStudioPage() {
             <button type="button" className={format === "square" ? "selected" : ""} onClick={() => setFormat("square")}>Carré</button>
             <button type="button" className={format === "portrait" ? "selected" : ""} onClick={() => setFormat("portrait")}>Portrait</button>
           </div>
-          <button className="image-generate-button" type="submit" disabled={busy || prompt.trim().length < 8}>
+          <button className="image-generate-button" type="submit" disabled={busy || prompt.trim().length < 8 || !projectId}>
             {busy ? <><LoaderCircle className="image-spin" size={17}/> Génération en cours…</> : <><WandSparkles size={17}/> Générer l’image</>}
           </button>
           {error && <p className="image-error" role="alert">{error}</p>}

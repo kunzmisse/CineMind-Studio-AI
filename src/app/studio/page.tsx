@@ -22,6 +22,7 @@ const tools = [
   { title: "Écriture de scénario", desc: "Structure ton récit, tes scènes et tes dialogues.", icon: BookOpen, tag: "ÉCRITURE", action: "Scénarios" },
   { title: "Conception de personnages", desc: "Donne une identité claire à chaque personnage.", icon: Layers3, tag: "UNIVERS", action: "Personnages" },
   { title: "Direction artistique", desc: "Définis l’atmosphère et le langage visuel.", icon: ImageIcon, tag: "VISUEL", action: "Médiathèque" },
+  { title: "Créer une image", desc: "Génère des visuels avec FLUX et range-les dans ton projet.", icon: ImageIcon, tag: "IMAGE IA", action: "Créer une image" },
 ];
 
 export default function Home() {
@@ -282,7 +283,7 @@ export default function Home() {
 
           <section className="section-block">
             <div className="section-title"><div><span className="section-kicker">TON POINT DE DÉPART</span><h2>Que souhaites-tu créer ?</h2></div><span className="section-aside">CHOISIS TON ATELIER <ArrowRight size={13} /></span></div>
-            <div className="tool-grid">{tools.map(({ title: toolTitle, desc, icon: Icon, tag, action }, index) => <button className="tool-card" key={toolTitle} onClick={() => { if (index === 0) openCreator(); else setActive(action); }}>
+            <div className="tool-grid">{tools.map(({ title: toolTitle, desc, icon: Icon, tag, action }, index) => <button className="tool-card" key={toolTitle} onClick={() => { if (index === 0) openCreator(); else if (action === "Créer une image") window.location.assign("/images"); else setActive(action); }}>
               <div className="tool-card-top"><span className="tool-icon"><Icon size={20} strokeWidth={1.5} /></span><span className="tool-tag">{tag}</span></div><h3>{toolTitle}</h3><p>{desc}</p><span className="tool-arrow"><ArrowRight size={16} /></span>
             </button>)}</div>
           </section>

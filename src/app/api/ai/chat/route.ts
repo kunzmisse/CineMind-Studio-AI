@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   if (messages[messages.length - 1]?.role !== "user") return NextResponse.json({ error: "Le dernier message doit être une question." }, { status: 400 });
 
   const model = process.env.CLOUDFLARE_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + encodeURIComponent(model);
+  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + model.split("/").map(encodeURIComponent).join("/");
   try {
     const response = await fetch(endpoint, {
       method: "POST",

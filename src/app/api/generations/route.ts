@@ -33,8 +33,8 @@ function buildScenes(prompt: string) {
 }
 
 async function signedVideoUrl(admin: ReturnType<typeof adminClient>, objectPath: string, bucket?: string | null) {
-  if (bucket && bucket !== process.env.CLOUDFLARE_R2_BUCKET) {
-    const { data, error } = await admin.storage.from(bucket).createSignedUrl(objectPath, 60 * 60);
+  if (bucket !== process.env.CLOUDFLARE_R2_BUCKET) {
+    const { data, error } = await admin.storage.from(bucket || "cinemind-assets").createSignedUrl(objectPath, 60 * 60);
     if (error) throw error;
     return data.signedUrl;
   }
